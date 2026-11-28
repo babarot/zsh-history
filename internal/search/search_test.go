@@ -513,3 +513,22 @@ func TestSizeMessage(t *testing.T) {
 		t.Errorf("%d rows after resize", m.rows)
 	}
 }
+
+func TestNoticeStays(t *testing.T) {
+	m := New(Of(commands), history.Global, "", 120, 30)
+	m.SetNotice("config: ui.theme: unknown\nvalue")
+	for i, fr := range run(t, m, "g", "\x1b[B", "\x7f") {
+		if !strings.Contains(fr.rows[0], "config: ui.theme: unknown value") {
+			t.Errorf("frame %d: %q", i, fr.rows[0])
+		}
+	}
+}
+
+func TestNoticeLeavesScope(t *testing.T) {
+	m := New(Of(commands), history.Global, "", 80, 30)
+	m.SetNotice("config.yaml: ui.theme: unknown value \"solarized\" (catppuccin, dracula, gruvbox, nord, tokyonight)")
+	title := run(t, m)[0].rows[0]
+	if !strings.HasSuffix(title, "scope: global") || !strings.Contains(title, "config.yaml: ui.theme") || !strings.Contains(title, "…") {
+		t.Errorf("%q", title)
+	}
+}

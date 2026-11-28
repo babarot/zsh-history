@@ -1,0 +1,67 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, text string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestLoad(t *testing.T) {
+	c, err := Load(write(t, "ui:\n  theme: nord\n  columns: []\n  day_headings: false\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.UI.Theme != "nord" || c.UI.Columns == nil || len(*c.UI.Columns) != 0 || c.UI.DayHeadings == nil || *c.UI.DayHeadings || c.UI.CursorRow != nil {
+		t.Errorf("%+v", c.UI)
+	}
+	// Not there: the defaults
+	if c, err := Load(filepath.Join(t.TempDir(), "none.yaml")); err != nil || c.UI.Theme != "" {
+		t.Errorf("missing file: %+v %v", c, err)
+	}
+	// Empty
+	if _, err := Load(write(t, "")); err != nil {
+		t.Errorf("empty file: %v", err)
+	}
+}
+
+func TestLoadErrors(t *testing.T) {
+	for _, tt := range []struct{ text, want string }{
+		{"ui:\n  theme: nord\n  tint: red\n", "tint"}, // unknown key
+		{"uii:\n  theme: nord\n", "uii"},              // unknown section
+		{"ui:\n  day_headings: maybe\n", "[2:"},       // wrong type
+		{"ui:\n  columns: place\n", "[2:"},            // not a list
+		{"ui:\n  theme: [nord\n", "["},                // broken YAML
+	} {
+		p := write(t, tt.text)
+		_, err := Load(p)
+		if err == nil || !strings.Contains(err.Error(), p) || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: %v", tt.text, err)
+		}
+	}
+	// The line is given
+	if _, err := Load(write(t, "ui:\n  theme: nord\n  tint: red\n")); err == nil || !strings.Contains(err.Error(), "[3:") {
+		t.Errorf("no line: %v", err)
+	}
+}
+
+func TestPath(t *testing.T) {
+	t.Setenv(EnvConfig, "")
+	t.Setenv("XDG_CONFIG_HOME", "/x")
+	if p, _ := Path(); p != "/x/zhist/config.yaml" {
+		t.Errorf("%s", p)
+	}
+	t.Setenv(EnvConfig, "/y.yaml")
+	if p, _ := Path(); p != "/y.yaml" {
+		t.Errorf("%s", p)
+	}
+}

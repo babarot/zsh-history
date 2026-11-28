@@ -28,6 +28,9 @@ type Model struct {
 	hide    func(history.Command) error
 	hidden  int
 	failure string
+	// notice is about the config, shown for the whole search, unlike
+	// failure, which the next key clears
+	notice string
 	// look is how it looks, place where the shell is, home the user's home
 	// for writing ~, now the time to say ages by
 	look  Look
@@ -86,21 +89,29 @@ func (m *Model) resize(columns, lines int) {
 	}
 }
 
-// SetLook sets how the search looks. A string it does not know keeps the
-// default; the bools are taken as they are, so a config should start from
-// DefaultLook and set what it holds.
+// SetLook sets how the search looks. A value it does not know keeps the
+// default; the bools are taken as they are. LookFrom makes a Look from the
+// config, and says what it does not know.
 func (m *Model) SetLook(l Look) {
 	d := DefaultLook
-	if _, ok := syntaxes[l.Syntax]; ok {
+	if _, ok := themes[l.Syntax]; ok || l.Syntax == "none" {
 		d.Syntax = l.Syntax
 	}
-	if l.Match == "color" || l.Match == "underline" || l.Match == "background" {
+	if slices.Contains(matches, l.Match) {
 		d.Match = l.Match
 	}
-	if l.Meta == "none" || l.Meta == "time" || l.Meta == "place" {
-		d.Meta = l.Meta
+	if l.Columns != nil {
+		d.Columns = nil
+		for _, c := range l.Columns {
+			if slices.Contains(columns, c) && !slices.Contains(d.Columns, c) {
+				d.Columns = append(d.Columns, c)
+			}
+		}
+		if d.Columns == nil {
+			d.Columns = []string{}
+		}
 	}
-	if l.Scopes == "name" || l.Scopes == "tabs" {
+	if slices.Contains(scopeStyles, l.Scopes) {
 		d.Scopes = l.Scopes
 	}
 	if _, ok := themes[l.Theme]; ok {
@@ -113,6 +124,10 @@ func (m *Model) SetLook(l Look) {
 // SetGlobalDays divides global into days too, as dir and repo are, for a
 // $HISTFILE that says when its commands started.
 func (m *Model) SetGlobalDays(on bool) { m.globalDays, m.items = on, nil }
+
+// SetNotice shows a notice in the title for the whole search, as about a
+// config that has errors.
+func (m *Model) SetNotice(s string) { m.notice = strings.Join(strings.Fields(s), " ") }
 
 // SetPlace says where the shell is, which the title shows for dir and repo.
 func (m *Model) SetPlace(where history.Where) { m.place = where }

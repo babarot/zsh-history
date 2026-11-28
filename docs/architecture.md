@@ -9,10 +9,11 @@ The packages are layered: a package imports only from lower layers, and only the
 | 0 | `internal/hash` | The hash of a command's text, the same in Go and in zsh | - | - |
 | 0 | `internal/histfile` | The commands in $HISTFILE, read as zsh reads them back | - | - |
 | 0 | `internal/records` | The records of where each command was run and which are hidden | - | - |
+| 0 | `internal/config` | The config file, ~/.config/zhist/config.yaml, read as written | - | `github.com/goccy/go-yaml` |
 | 1 | `internal/zsh` | The zsh code zhist init zsh prints | `internal/hash` | - |
 | 1 | `internal/history` | The commands of $HISTFILE with their records, narrowed to a scope and a query | `internal/hash`, `internal/records` | - |
-| 2 | `internal/search` | The search the zsh widget shows: its state, and the frames that tell ZLE what to show | `internal/history`, `internal/records` | `charm.land/bubbletea/v2`, `github.com/charmbracelet/ultraviolet`, `github.com/charmbracelet/x/ansi`, `golang.org/x/text` |
-| 3 | `internal/app` | Putting it together: commands and flags, and what each command runs with | `internal/hash`, `internal/histfile`, `internal/history`, `internal/records`, `internal/search`, `internal/version`, `internal/zsh` | `github.com/spf13/cobra` |
+| 2 | `internal/search` | The search the zsh widget shows: its state, and the frames that tell ZLE what to show | `internal/config`, `internal/history`, `internal/records` | `charm.land/bubbletea/v2`, `github.com/charmbracelet/ultraviolet`, `github.com/charmbracelet/x/ansi`, `golang.org/x/text` |
+| 3 | `internal/app` | Putting it together: commands and flags, and what each command runs with | `internal/config`, `internal/hash`, `internal/histfile`, `internal/history`, `internal/records`, `internal/search`, `internal/version`, `internal/zsh` | `github.com/spf13/cobra` |
 | 4 | `cmd/zhist` | The zhist command: calls app.Run | `internal/app` | - |
 
 Packages only some may use:

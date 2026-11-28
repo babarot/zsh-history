@@ -27,11 +27,12 @@ var layers = []layer{
 	{"internal/hash", 0, nil, nil, "The hash of a command's text, the same in Go and in zsh"},
 	{"internal/histfile", 0, nil, nil, "The commands in $HISTFILE, read as zsh reads them back"},
 	{"internal/records", 0, nil, nil, "The records of where each command was run and which are hidden"},
+	{"internal/config", 0, nil, []string{"github.com/goccy/go-yaml"}, "The config file, ~/.config/zhist/config.yaml, read as written"},
 
 	{"internal/zsh", 1, []string{"internal/hash"}, nil, "The zsh code zhist init zsh prints"},
 	{"internal/history", 1, []string{"internal/hash", "internal/records"}, nil, "The commands of $HISTFILE with their records, narrowed to a scope and a query"},
-	{"internal/search", 2, []string{"internal/history", "internal/records"}, []string{"charm.land/bubbletea/v2", "github.com/charmbracelet/ultraviolet", "github.com/charmbracelet/x/ansi", "golang.org/x/text"}, "The search the zsh widget shows: its state, and the frames that tell ZLE what to show"},
-	{"internal/app", 3, []string{"internal/hash", "internal/histfile", "internal/history", "internal/records", "internal/search", "internal/version", "internal/zsh"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
+	{"internal/search", 2, []string{"internal/config", "internal/history", "internal/records"}, []string{"charm.land/bubbletea/v2", "github.com/charmbracelet/ultraviolet", "github.com/charmbracelet/x/ansi", "golang.org/x/text"}, "The search the zsh widget shows: its state, and the frames that tell ZLE what to show"},
+	{"internal/app", 3, []string{"internal/config", "internal/hash", "internal/histfile", "internal/history", "internal/records", "internal/search", "internal/version", "internal/zsh"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
 	{"cmd/zhist", 4, []string{"internal/app"}, nil, "The zhist command: calls app.Run"},
 }
 

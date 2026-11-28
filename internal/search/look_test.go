@@ -89,7 +89,7 @@ func TestDayHeadings(t *testing.T) {
 		t.Errorf("headings %q, want %q", got, want)
 	}
 	// Not in global, nor when turned off
-	for _, m := range []*Model{lookModel(t, history.Global, DefaultLook, ""), lookModel(t, history.Repo, Look{Meta: "place"}, "")} {
+	for _, m := range []*Model{lookModel(t, history.Global, DefaultLook, ""), lookModel(t, history.Repo, Look{Columns: []string{"place", "time"}}, "")} {
 		for _, r := range m.layout() {
 			if strings.HasPrefix(plain(r), "──") {
 				t.Errorf("a heading: %q", plain(r))
@@ -122,10 +122,10 @@ func TestRightColumn(t *testing.T) {
 		t.Errorf("dir: %q", got)
 	}
 	// time only, and none
-	if got := row(lookModel(t, history.Repo, Look{Meta: "time"}, ""), "go test"); got != "go test ./... 3h" {
+	if got := row(lookModel(t, history.Repo, Look{Columns: []string{"time"}}, ""), "go test"); got != "go test ./... 3h" {
 		t.Errorf("time: %q", got)
 	}
-	if got := row(lookModel(t, history.Repo, Look{Meta: "none"}, ""), "go test"); got != "go test ./..." {
+	if got := row(lookModel(t, history.Repo, Look{Columns: []string{}}, ""), "go test"); got != "go test ./..." {
 		t.Errorf("none: %q", got)
 	}
 }
@@ -157,11 +157,11 @@ func TestLookChoices(t *testing.T) {
 	}
 	m := lookModel(t, history.Global, Look{Match: "underline", Syntax: "tokyonight"}, "lint")
 	m.sel = 1
-	if got := styleOf(m, "lint"); len(got) == 0 || !got[0].underline || got[0].fg != syntaxes["tokyonight"][kArg] {
+	if got := styleOf(m, "lint"); len(got) == 0 || !got[0].underline || got[0].fg != themes["tokyonight"].Syntax[kArg] {
 		t.Errorf("underline: %+v", got)
 	}
 	// The syntax colors the command
-	if got := styleOf(lookModel(t, history.Global, DefaultLook, ""), "make"); len(got) == 0 || got[0].fg != syntaxes["tokyonight"][kCommand] {
+	if got := styleOf(lookModel(t, history.Global, DefaultLook, ""), "make"); len(got) == 0 || got[0].fg != themes["tokyonight"].Syntax[kCommand] {
 		t.Errorf("syntax: %+v", got)
 	}
 	// The selected row's background, or only its bar
@@ -176,7 +176,7 @@ func TestLookChoices(t *testing.T) {
 	if bg := bgOf(lookModel(t, history.Global, DefaultLook, "")); bg != themes[DefaultLook.Theme].CursorRow {
 		t.Errorf("cursor row background %q", bg)
 	}
-	if bg := bgOf(lookModel(t, history.Global, Look{Meta: "place"}, "")); bg != "" {
+	if bg := bgOf(lookModel(t, history.Global, Look{Columns: []string{"place", "time"}}, "")); bg != "" {
 		t.Errorf("bar only, background %q", bg)
 	}
 	// The scopes: the name, or all three
@@ -189,10 +189,10 @@ func TestLookChoices(t *testing.T) {
 // wider than the screen less two columns.
 func TestRowsFit(t *testing.T) {
 	looks := []Look{DefaultLook}
-	for _, sy := range []string{"tokyonight", "pastel", "none"} {
-		for _, me := range []string{"none", "time", "place"} {
+	for _, sy := range []string{"", "nord", "none"} {
+		for _, cols := range [][]string{{}, {"time"}, {"place", "time"}, {"time", "place"}, {"place"}} {
 			for _, sc := range []string{"name", "tabs"} {
-				looks = append(looks, Look{Syntax: sy, Match: "color", Meta: me, Scopes: sc, DayHeadings: true, CursorRow: true})
+				looks = append(looks, Look{Syntax: sy, Match: "color", Columns: cols, Scopes: sc, DayHeadings: true, CursorRow: true})
 			}
 		}
 	}

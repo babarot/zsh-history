@@ -33,6 +33,9 @@ type program struct {
 	m   *Model
 	out io.Writer
 	err error
+	// ended is set once the last frame is written: a message that comes
+	// before tea.Quit takes effect gets no frame of its own
+	ended bool
 }
 
 func (p *program) Init() tea.Cmd { return nil }
@@ -42,13 +45,18 @@ func (p *program) View() tea.View { return tea.NewView("") }
 func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case seqMsg:
+		if p.ended {
+			return p, nil
+		}
 		// What the frame shows changes only here and in m.Update, never in a
 		// Cmd, whose result could come after this message
 		if err := p.m.WriteFrame(p.out, int(msg)); err != nil {
 			p.err = err
+			p.ended = true
 			return p, tea.Quit
 		}
 		if _, _, done := p.m.Done(); done {
+			p.ended = true
 			return p, tea.Quit
 		}
 	case endMsg:

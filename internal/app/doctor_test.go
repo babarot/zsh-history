@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,4 +98,40 @@ func TestDoctor(t *testing.T) {
 			t.Errorf("exit %d:\n%s", code, stdout)
 		}
 	})
+}
+
+func TestDoctorConfig(t *testing.T) {
+	for _, tt := range []struct {
+		name, config string
+		code         int
+		want         string
+	}{
+		{"none", "", 0, "no config file at"},
+		{"valid", "ui:\n  theme: nord\n", 0, "is valid"},
+		{"unknown key", "ui:\n  tint: red\n", 1, "tint"},
+		{"unknown value", "ui:\n  theme: solarized\n", 1, `ui.theme: unknown value "solarized"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			doctorEnv(t, "share_history extended_history hist_save_by_copy", "record search", "truecolor")
+			if tt.config != "" {
+				if err := os.WriteFile(os.Getenv("ZHIST_CONFIG"), []byte(tt.config), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stdout, _, code := zhist(t, "doctor")
+			if code != tt.code || !strings.Contains(stdout, tt.want) {
+				t.Errorf("exit %d:\n%s", code, stdout)
+			}
+		})
+	}
+}
+
+func TestShortConfigError(t *testing.T) {
+	t.Setenv("ZHIST_CONFIG", "/a/b/config.yaml")
+	if got := shortConfigError(errors.New("/a/b/config.yaml: ui.match: unknown")); got != "config.yaml: ui.match: unknown" {
+		t.Errorf("%q", got)
+	}
+	if got := shortConfigError(errors.New("other")); got != "config: other" {
+		t.Errorf("%q", got)
+	}
 }
