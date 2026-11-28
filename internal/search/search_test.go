@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/babarot/zsh-history/internal/history"
@@ -111,7 +112,7 @@ func texts(rows []string) []string {
 	var out []string
 	for _, r := range rows[1 : len(rows)-1] {
 		t := strings.TrimSpace(r)
-		if t == "" || strings.HasPrefix(t, "──") {
+		if t == "" || strings.HasPrefix(t, "──") || strings.HasPrefix(t, "↑ ") || strings.HasPrefix(t, "↓ ") {
 			continue
 		}
 		t = strings.TrimSpace(strings.TrimPrefix(t, "▎"))
@@ -256,11 +257,21 @@ func TestScroll(t *testing.T) {
 	for i := range 50 {
 		many = append(many, history.Command{Text: fmt.Sprintf("cmd %02d", i)})
 	}
-	// 10 lines leave 6 rows for candidates
-	f := run(t, New(Of(many), history.Global, "", 80, 10), strings.Repeat("\x1b[B", 8))
+	// 10 lines leave 6 rows for the list: 4 candidates, and a row above and
+	// below that says how many are there
+	f := run(t, New(Of(many), history.Global, "", 80, 10), strings.Repeat("\x1b[B", 8), strings.Repeat("\x1b[A", 8), strings.Repeat("\x1b[B", 60))
 	g := texts(f[1].rows)
-	if len(g) != 6 || g[0] != "cmd 03" || g[5] != "cmd 08" {
-		t.Errorf("rows %q", g)
+	rows := strings.Join(f[1].rows, "\n")
+	if len(g) != 4 || g[0] != "cmd 05" || g[3] != "cmd 08" || !strings.Contains(rows, "↑ 5 more  pgup") || !strings.Contains(rows, "↓ 41 more  pgdn") {
+		t.Errorf("rows %q", f[1].rows)
+	}
+	// Back at the top, nothing above
+	if rows := strings.Join(f[2].rows, "\n"); strings.Contains(rows, "   ↑ ") || !strings.Contains(rows, "↓ 45 more") || texts(f[2].rows)[0] != "cmd 00" {
+		t.Errorf("top %q", f[2].rows)
+	}
+	// At the end, nothing below
+	if rows := strings.Join(f[3].rows, "\n"); strings.Contains(rows, "   ↓ ") || !strings.Contains(rows, "↑ 45 more") || selected(f[3].rows) != "cmd 49" {
+		t.Errorf("end %q", f[3].rows)
 	}
 }
 
@@ -293,7 +304,7 @@ func TestHighlight(t *testing.T) {
 		if start < 0 || end > len(all) || start >= end {
 			t.Fatalf("region %q out of %d characters", h, len(all))
 		}
-		if strings.Contains(st, "bg="+lkMatchBg.bg) {
+		if strings.Contains(st, "bg="+themes[DefaultLook.Theme].MatchBg.bg) {
 			hits = append(hits, string(all[start:end]))
 		}
 	}
@@ -481,5 +492,24 @@ func TestHideKey(t *testing.T) {
 	// Without OnHide, ctrl+d does nothing
 	if f := run(t, New(Of(list), history.Global, "", 80, 30), "\x04"); len(texts(f[1].rows)) != 3 {
 		t.Errorf("ctrl+d hid without OnHide: %q", f[1].rows)
+	}
+}
+
+func TestSizeMessage(t *testing.T) {
+	var got []tea.Msg
+	readMessages(strings.NewReader("1 size 40 12\n2 size x 12\n"), func(m tea.Msg) { got = append(got, m) })
+	want := []tea.Msg{SizeMsg{Columns: 40, Lines: 12}, seqMsg(1), seqMsg(2)}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	m := New(Of(commands), history.Global, "", 100, 30)
+	m.Update(SizeMsg{Columns: 40, Lines: 12})
+	for _, r := range m.layout() {
+		if w := width(r); w > 38 {
+			t.Errorf("row %d columns wide after resize", w)
+		}
+	}
+	if m.rows != 8 {
+		t.Errorf("%d rows after resize", m.rows)
 	}
 }

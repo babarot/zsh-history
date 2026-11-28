@@ -135,7 +135,7 @@ _zhist_search() {
   setopt localtraps no_monitor no_notify
   local orig=$BUFFER dir key c ptail= REPLY
   local -i origcursor=$CURSOR
-  local -i in=-1 out=-1 pid=0 n=0 interrupted=0 rc=0 pasting=0
+  local -i in=-1 out=-1 pid=0 n=0 interrupted=0 rc=0 pasting=0 cols=0 lines=0
   typeset -g _zhist_result= _zhist_rbuf=
   _zhist_lines=() _zhist_li=1
   if (( ! $+commands[zhist] )); then
@@ -171,7 +171,18 @@ _zhist_search() {
   rc=$?
   if (( rc == 0 )); then
     _zhist_redraw
+    cols=$COLUMNS lines=$LINES
     while :; do
+      # zsh keeps COLUMNS and LINES up to date when the terminal changes
+      # size, also here; zhist is told, and draws for the new size
+      if (( COLUMNS != cols || LINES != lines )); then
+        (( cols = COLUMNS, lines = LINES ))
+        print -r -u $in -- "$(( ++n )) size $cols $lines" 2>/dev/null || break
+        _zhist_apply $n $out
+        rc=$?
+        (( rc )) && break
+        _zhist_redraw
+      fi
       # read waits through a trapped SIGINT, so wait in short slices and
       # look at the flag between them
       if ! read -t 0.1 -k key; then

@@ -2,6 +2,7 @@ package search
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -55,29 +56,70 @@ type Look struct {
 	// Scopes shows only the name of the scope (name), or the three with the
 	// one in use set off (tabs)
 	Scopes string
+	// Theme names the colors around the commands: tokyonight, aurora, hsmw
+	// or gomi
+	Theme string
 }
 
 // DefaultLook is the look without a config.
-var DefaultLook = Look{Syntax: "tokyonight", Match: "background", Meta: "place", DayHeadings: true, CursorRow: true, Scopes: "name"}
+var DefaultLook = Look{Syntax: "tokyonight", Match: "background", Meta: "place", DayHeadings: true, CursorRow: true, Scopes: "name", Theme: "tokyonight"}
 
-// The colors, after gomi's list.
-var (
-	lkName      = "#E4E4E4" // a command, without syntax colors
-	lkCursor    = "#AD58B4" // zhist in the title, and the bar of the selected row
-	lkCursorRow = "#2E2E2E" // the background of the selected row
-	lkHeading   = "#BBBBBB" // the day over the commands run on it
-	lkDesc      = "#777777" // counts, times, places, commands with no record
-	lkDim       = "#4D4D4D" // the scopes not in use, and — for no record
-	lkPrompt    = "#7AA2F7" // the scope in use
-	lkRule      = "#3C3C3C" // the rules of the headings
-	lkHelpKey   = "#626262"
-	lkHelpDesc  = "#4A4A4A"
-	lkSep       = "#3C3C3C"
-	lkFailure   = "#FF5F5F"
-	// The characters a query matches
-	lkMatchColor = style{fg: "#F39C12", bold: true}
-	lkMatchBg    = style{fg: "#FFE7A8", bg: "#5A4A1A"}
-)
+// Theme is the colors of what is around the commands, which a config will
+// choose by name.
+type Theme struct {
+	// Title colors zhist in the title, a color a letter; one for all
+	Title     []string
+	Bar       string // the bar of the selected row
+	CursorRow string // its background; "" for none
+	// CursorUnderline underlines the selected row's command
+	CursorUnderline bool
+	Heading         string // the day over the commands run on it
+	Desc            string // counts, times, places, commands with no record
+	Dim             string // the scopes not in use, and — for no record
+	Scope           string // the scope in use
+	Rule            string // the rules of the headings
+	Arrow           string // ↑ and ↓ of the rows that say how many more
+	HelpKey         string
+	HelpDesc        string
+	Sep             string
+	Name            string // a command, without syntax colors
+	Failure         string
+	// The characters a query matches, by Look.Match
+	MatchColor, MatchBg style
+}
+
+// themes are the themes by name.
+var themes = map[string]Theme{
+	// After gomi's list, where the look came from
+	"gomi": {
+		Title: []string{"#AD58B4"}, Bar: "#AD58B4", CursorRow: "#2E2E2E",
+		Heading: "#BBBBBB", Desc: "#777777", Dim: "#4D4D4D", Scope: "#7AA2F7", Rule: "#3C3C3C", Arrow: "#AD58B4",
+		HelpKey: "#626262", HelpDesc: "#4A4A4A", Sep: "#3C3C3C", Name: "#E4E4E4", Failure: "#FF5F5F",
+		MatchColor: style{fg: "#F39C12", bold: true}, MatchBg: style{fg: "#FFE7A8", bg: "#5A4A1A"},
+	},
+	// Tokyo Night's own, with the syntax colors of the same name
+	"tokyonight": {
+		Title: []string{"#7AA2F7"}, Bar: "#7AA2F7", CursorRow: "#283457",
+		Heading: "#A9B1D6", Desc: "#737AA2", Dim: "#3B4261", Scope: "#BB9AF7", Rule: "#3B4261", Arrow: "#7DCFFF",
+		HelpKey: "#737AA2", HelpDesc: "#545C7E", Sep: "#3B4261", Name: "#C0CAF5", Failure: "#F7768E",
+		MatchColor: style{fg: "#FF9E64", bold: true}, MatchBg: style{fg: "#E0AF68", bg: "#3D3424", bold: true},
+	},
+	// zhist in a gradient from blue to orange, and a violet selection
+	"aurora": {
+		Title: []string{"#7AA2F7", "#9D7CD8", "#BB9AF7", "#F7768E", "#FF9E64"}, Bar: "#BB9AF7", CursorRow: "#2D2640",
+		Heading: "#C0CAF5", Desc: "#737AA2", Dim: "#3B4261", Scope: "#FF9E64", Rule: "#3B3552", Arrow: "#BB9AF7",
+		HelpKey: "#737AA2", HelpDesc: "#545C7E", Sep: "#3B3552", Name: "#C0CAF5", Failure: "#F7768E",
+		MatchColor: style{fg: "#FF9E64", bold: true}, MatchBg: style{fg: "#1A1B26", bg: "#BB9AF7", bold: true},
+	},
+	// As history-search-multi-word: yellow and bold, the selected row
+	// underlined rather than painted
+	"hsmw": {
+		Title: []string{"#E0AF68"}, Bar: "#E0AF68", CursorUnderline: true,
+		Heading: "#C0CAF5", Desc: "#737AA2", Dim: "#3B4261", Scope: "#E0AF68", Rule: "#3B4261", Arrow: "#E0AF68",
+		HelpKey: "#737AA2", HelpDesc: "#545C7E", Sep: "#3B4261", Name: "#C0CAF5", Failure: "#F7768E",
+		MatchColor: style{fg: "#E0AF68", bold: true}, MatchBg: style{fg: "#E0AF68", bg: "#3D3424", bold: true},
+	},
+}
 
 // seg is a piece of a row in one style.
 type seg struct {
@@ -100,8 +142,12 @@ func (m *Model) layout() [][]seg {
 	w := width - 2
 	rows := [][]seg{m.title(w)}
 	for _, it := range m.window() {
+		if it.more != 0 {
+			rows = append(rows, m.more(it.more < 0, it.count, it.days))
+			continue
+		}
 		if it.heading != "" {
-			rows = append(rows, heading(it.heading, it.count, w))
+			rows = append(rows, m.heading(it.heading, it.count, w))
 			continue
 		}
 		rows = append(rows, m.candidate(it.index, w))
@@ -117,39 +163,61 @@ func (m *Model) layout() [][]seg {
 }
 
 func (m *Model) title(w int) []seg {
-	left := []seg{{" ", style{}}, {"zhist", style{fg: lkCursor, bold: true}}, {fmt.Sprintf("  %d of %d", len(m.matches), len(m.all)), fg(lkDesc)}}
+	left := append(append([]seg{{" ", style{}}}, m.wordmark()...), seg{fmt.Sprintf("  %d of %d", len(m.matches), len(m.all)), fg(m.th().Desc)})
 	if m.hidden > 0 {
-		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(lkDesc)})
+		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
 	}
 	if m.failure != "" {
-		left = append(left, seg{"  " + m.failure, fg(lkFailure)})
+		left = append(left, seg{"  " + m.failure, fg(m.th().Failure)})
 	}
 	var right []seg
 	switch m.scope {
 	case history.Dir:
-		right = append(right, seg{shortPath(m.display(m.place.Dir), 28) + "  ", fg(lkDesc)})
+		right = append(right, seg{shortPath(m.display(m.place.Dir), 28) + "  ", fg(m.th().Desc)})
 	case history.Repo:
 		r := m.place.Repo
 		if r == "" {
 			r = "no repository"
 		}
-		right = append(right, seg{shortPath(r, 28) + "  ", fg(lkDesc)})
+		right = append(right, seg{shortPath(r, 28) + "  ", fg(m.th().Desc)})
 	}
 	if m.look.Scopes == "tabs" {
 		for i, s := range history.Scopes {
 			if i > 0 {
 				right = append(right, seg{"  ", style{}})
 			}
-			st := fg(lkDim)
+			st := fg(m.th().Dim)
 			if s == m.scope {
-				st = style{fg: lkPrompt, bold: true}
+				st = style{fg: m.th().Scope, bold: true}
 			}
 			right = append(right, seg{s.String(), st})
 		}
 	} else {
-		right = append(right, seg{"scope: ", fg(lkDesc)}, seg{m.scope.String(), style{fg: lkPrompt, bold: true}})
+		right = append(right, seg{"scope: ", fg(m.th().Desc)}, seg{m.scope.String(), style{fg: m.th().Scope, bold: true}})
 	}
 	return spread(left, right, w)
+}
+
+// th is the theme of the look.
+func (m *Model) th() Theme {
+	if t, ok := themes[m.look.Theme]; ok {
+		return t
+	}
+	return themes[DefaultLook.Theme]
+}
+
+// wordmark is zhist in the title, a color a letter when the theme has more
+// than one.
+func (m *Model) wordmark() []seg {
+	title := m.th().Title
+	if len(title) <= 1 {
+		return []seg{{"zhist", style{fg: title[0], bold: true}}}
+	}
+	var out []seg
+	for i, r := range "zhist" {
+		out = append(out, seg{string(r), style{fg: title[i*len(title)/5], bold: true}})
+	}
+	return out
 }
 
 // spread puts right at the end of a row of w columns that starts with left.
@@ -169,14 +237,14 @@ func width(row []seg) int {
 	return n
 }
 
-func heading(day string, n int, w int) []seg {
+func (m *Model) heading(day string, n int, w int) []seg {
 	count := fmt.Sprintf("%d command", n)
 	if n != 1 {
 		count += "s"
 	}
-	head := []seg{{"── ", fg(lkRule)}, {day, style{fg: lkHeading, bold: true}}, {" ", style{}}}
+	head := []seg{{"── ", fg(m.th().Rule)}, {day, style{fg: m.th().Heading, bold: true}}, {" ", style{}}}
 	fill := max(1, w-width(head)-cells(count)-4)
-	return append(head, seg{strings.Repeat("─", fill), fg(lkRule)}, seg{" " + count + " ", fg(lkDesc)}, seg{"──", fg(lkRule)})
+	return append(head, seg{strings.Repeat("─", fill), fg(m.th().Rule)}, seg{" " + count + " ", fg(m.th().Desc)}, seg{"──", fg(m.th().Rule)})
 }
 
 // item is a row of the list: a candidate, by its index in matches, or the
@@ -185,6 +253,9 @@ type item struct {
 	index   int
 	heading string
 	count   int
+	// more is -1 for the row that says how many are above, 1 below
+	more int
+	days int
 }
 
 // window is the rows of the list that are shown, the selected one among
@@ -194,23 +265,89 @@ func (m *Model) window() []item {
 		m.makeItems()
 	}
 	items := m.items
-	if len(items) == 0 {
+	n := len(items)
+	if n == 0 {
 		return nil
 	}
 	sel := m.itemOf[min(m.sel, len(m.itemOf)-1)]
-	// Keep the selected row in view, with its heading when it comes first
-	top := min(m.view, len(items)-1)
-	if sel < top {
-		top = sel
-		if top > 0 && items[top-1].heading != "" {
-			top--
+	// When the list does not fit, a row above says how many are above, and
+	// a row below how many are below; those rows take from the list. The
+	// selected row stays in view, with its heading when it comes first
+	top := min(m.view, n-1)
+	avail := m.rows
+	// Below three rows they would leave too little of the list, or none
+	moreRows := m.rows >= 3
+	for range 4 {
+		avail = m.rows
+		if moreRows && n > m.rows {
+			if top > 0 {
+				avail--
+			}
+			if top+avail < n {
+				avail--
+			}
+		}
+		avail = max(1, avail)
+		if sel < top {
+			top = sel
+			if top > 0 && items[top-1].heading != "" {
+				top--
+			}
+		}
+		if sel >= top+avail {
+			top = sel - avail + 1
+		}
+		// No blank rows at the end while there is more above
+		top = max(0, min(top, n-avail))
+	}
+	m.view = top
+	shown := slices.Clone(items[top:min(n, top+avail)])
+	if moreRows && top > 0 {
+		shown = append([]item{{index: -1, more: -1, count: m.countIn(items[:top])}}, shown...)
+	}
+	if end := top + avail; moreRows && end < n {
+		days := m.daysIn(items[end:])
+		if items[end].index >= 0 && top+avail > 0 {
+			// The day of the last row shown goes on below
+			days++
+		}
+		shown = append(shown, item{index: -1, more: 1, count: m.countIn(items[end:]), days: days})
+	}
+	return shown
+}
+
+// countIn is how many candidates there are in items, headings aside.
+func (m *Model) countIn(items []item) (n int) {
+	for _, it := range items {
+		if it.index >= 0 {
+			n++
 		}
 	}
-	if sel >= top+m.rows {
-		top = sel - m.rows + 1
+	return n
+}
+
+// daysIn is how many day headings there are in items.
+func (m *Model) daysIn(items []item) (n int) {
+	for _, it := range items {
+		if it.heading != "" {
+			n++
+		}
 	}
-	m.view = max(0, top)
-	return items[m.view:min(len(items), m.view+m.rows)]
+	return n
+}
+
+// more is the row that says how many candidates are above (up) or below the
+// list, and over how many days below.
+func (m *Model) more(up bool, count, days int) []seg {
+	arrow, key := "↓", "pgdn"
+	if up {
+		arrow, key = "↑", "pgup"
+	}
+	row := []seg{{"   ", style{}}, {arrow, fg(m.th().Arrow)}, {fmt.Sprintf(" %d more", count), fg(m.th().Desc)}}
+	if days > 1 {
+		row = append(row, seg{fmt.Sprintf(" over %d days", days), fg(m.th().Desc)})
+	}
+	return append(row, seg{"  " + key, fg(m.th().HelpKey)})
 }
 
 // makeItems makes the rows of the list, the headings among them, once for
@@ -271,7 +408,7 @@ func (m *Model) candidate(i, w int) []seg {
 	selected := i == m.sel
 	bg := ""
 	if selected && m.look.CursorRow {
-		bg = lkCursorRow
+		bg = m.th().CursorRow
 	}
 	on := func(st style) style {
 		if st.bg == "" {
@@ -283,7 +420,7 @@ func (m *Model) candidate(i, w int) []seg {
 	if selected {
 		bar = "▎"
 	}
-	lead := []seg{{bar, on(fg(lkCursor))}, {"  ", on(style{})}}
+	lead := []seg{{bar, on(fg(m.th().Bar))}, {"  ", on(style{})}}
 	// The right column takes what the command leaves: the place shrinks to
 	// a third of the row and goes first when the command would get fewer
 	// than minBody columns, then the time
@@ -295,16 +432,16 @@ func (m *Model) candidate(i, w int) []seg {
 	if m.look.Meta != "none" {
 		switch {
 		case c.Last != 0:
-			t := seg{fmt.Sprintf("%3s", ago(m.now().Unix()-c.Last)), on(fg(lkDesc))}
+			t := seg{fmt.Sprintf("%3s", ago(m.now().Unix()-c.Last)), on(fg(m.th().Desc))}
 			if m.look.Meta == "place" && m.scope != history.Dir && c.Where != "" {
 				p := shortPath(m.display(c.Where), min(26, w/3))
-				right = []seg{{p, on(fg(lkDesc))}, {"  ", on(style{})}, t}
+				right = []seg{{p, on(fg(m.th().Desc))}, {"  ", on(style{})}, t}
 			}
 			if right == nil || !fits(right) {
 				right = []seg{t}
 			}
 		case m.scope != history.Global:
-			right = []seg{{"—", on(fg(lkDim))}}
+			right = []seg{{"—", on(fg(m.th().Dim))}}
 		}
 		if !fits(right) {
 			right = nil
@@ -315,7 +452,15 @@ func (m *Model) candidate(i, w int) []seg {
 		room -= 2
 	}
 	dimmed := m.scope != history.Global && !c.InScope
-	body := clip(m.command(c.Text, dimmed, on), room)
+	text := on
+	if selected && m.th().CursorUnderline {
+		text = func(st style) style {
+			st = on(st)
+			st.underline = true
+			return st
+		}
+	}
+	body := clip(m.command(c.Text, dimmed, text), room)
 	row := append(lead, body...)
 	row = append(row, seg{strings.Repeat(" ", max(1, w-width(row)-width(right)-1)), on(style{})})
 	return append(append(row, right...), seg{" ", on(style{})})
@@ -331,21 +476,21 @@ func (m *Model) command(text string, dimmed bool, on func(style) style) []seg {
 	i := 0
 	for _, t := range tokens(printable(text)) {
 		for _, r := range t.text {
-			st := fg(lkName)
+			st := fg(m.th().Name)
 			if c, ok := syntax[t.kind]; ok {
 				st = fg(c)
 			}
 			if dimmed {
-				st = fg(lkDesc)
+				st = fg(m.th().Desc)
 			}
 			if i < len(mark) && mark[i] {
 				switch m.look.Match {
 				case "color":
-					st = lkMatchColor
+					st = m.th().MatchColor
 				case "underline":
 					st.underline = true
 				default:
-					st = lkMatchBg
+					st = m.th().MatchBg
 				}
 			}
 			st = on(st)
@@ -366,18 +511,30 @@ func (m *Model) help(w int) []seg {
 		keys = append(keys, [2]string{"^d", "hide"})
 	}
 	keys = append(keys, [2]string{"esc", "cancel"})
-	left := []seg{{"  ", style{}}}
-	for i, kv := range keys {
-		if i > 0 {
-			left = append(left, seg{" • ", fg(lkSep)})
-		}
-		left = append(left, seg{kv[0], fg(lkHelpKey)}, seg{" " + kv[1], fg(lkHelpDesc)})
-	}
 	pos := "0/0"
 	if len(m.matches) > 0 {
 		pos = fmt.Sprintf("%d/%d", m.sel+1, len(m.matches))
 	}
-	return spread(left, []seg{{pos, fg(lkDesc)}}, w)
+	right := []seg{{pos, fg(m.th().Desc)}}
+	// On a narrow screen the keys go from the end, so that the position stays
+	for len(keys) > 1 {
+		if width(m.helpKeys(keys))+2+width(right) <= w {
+			break
+		}
+		keys = keys[:len(keys)-1]
+	}
+	return spread(m.helpKeys(keys), right, w)
+}
+
+func (m *Model) helpKeys(keys [][2]string) []seg {
+	left := []seg{{"  ", style{}}}
+	for i, kv := range keys {
+		if i > 0 {
+			left = append(left, seg{" • ", fg(m.th().Sep)})
+		}
+		left = append(left, seg{kv[0], fg(m.th().HelpKey)}, seg{" " + kv[1], fg(m.th().HelpDesc)})
+	}
+	return left
 }
 
 // ago is how long ago, in a few columns: 5m, 3h, 12d, 2y.

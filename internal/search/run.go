@@ -13,11 +13,16 @@ import (
 )
 
 // A message from the widget is one line, "<n> <hex>": its number, counting
-// from 1, and the bytes of the keys it read, in hex. Each gets one frame,
-// "s <n>" to "e", written once Update has seen all its keys.
+// from 1, and the bytes of the keys it read, in hex; or "<n> size <columns>
+// <lines>" when the terminal changed size. Each gets one frame, "s <n>" to
+// "e", written once Update has seen all its keys.
 
 // seqMsg comes after the keys of message n.
 type seqMsg int
+
+// SizeMsg is the size of the terminal, from the widget. Not
+// tea.WindowSizeMsg, which bubbletea sends of its own, without a terminal.
+type SizeMsg struct{ Columns, Lines int }
 
 // endMsg is the end of the widget's messages.
 type endMsg struct{}
@@ -96,6 +101,17 @@ func readMessages(in io.Reader, send func(tea.Msg)) {
 		num, data, _ := strings.Cut(sc.Text(), " ")
 		n, err := strconv.Atoi(num)
 		if err != nil {
+			continue
+		}
+		if size, ok := strings.CutPrefix(data, "size "); ok {
+			if c, l, ok := strings.Cut(size, " "); ok {
+				columns, err1 := strconv.Atoi(c)
+				lines, err2 := strconv.Atoi(l)
+				if err1 == nil && err2 == nil {
+					send(SizeMsg{Columns: columns, Lines: lines})
+				}
+			}
+			send(seqMsg(n))
 			continue
 		}
 		b, err := hex.DecodeString(data)
