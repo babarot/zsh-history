@@ -1,13 +1,88 @@
 # zsh-history
 
-> [!NOTE]
-> zsh-history is being rewritten, and nothing here works yet. The old version, which kept the history in SQLite, is at the tag [`legacy`](https://github.com/babarot/zsh-history/tree/legacy).
+Search your zsh history in place, on the command line, and narrow it down to the commands you ran in the directory or the git repository you are in.
 
-`zhist` searches your zsh history in place, on the command line, and narrows it down to the commands you ran in the directory or the git repository you are in. It reads `$HISTFILE` as zsh writes it and keeps only where each command was run beside it.
+Press `^R`, and the history opens under your prompt, newest first. Type words to keep the commands holding them all; Tab narrows to the commands run where you are:
+
+- `global`: every command in `$HISTFILE`
+- `dir`: those run in this directory, the last one first
+- `repo`: those run anywhere in this repository, its worktrees included, the last one first
+
+In `dir` and `repo`, the commands zhist has no record of, such as those from before it was set up, come after, dimmed.
+
+zhist reads `$HISTFILE` as zsh writes it and never writes it. Where each command ran is kept beside it, in a file of its own, by a hook in your shell.
+
+## Install
+
+With [Homebrew](https://brew.sh/):
+
+```sh
+brew install babarot/tap/zhist
+```
+
+With [Nix](https://nixos.org/):
+
+```sh
+nix profile install github:babarot/nur-packages#zhist
+```
+
+With Go:
+
+```sh
+go install github.com/babarot/zsh-history/cmd/zhist@latest
+```
+
+Or take a binary from the [releases](https://github.com/babarot/zsh-history/releases).
+
+Then add this to your `.zshrc`, after anything that sets `HISTFILE` or the history options:
+
+```zsh
+eval "$(zhist init zsh)"
+```
+
+A plugin manager can load `zsh-history.plugin.zsh` from this repository instead, which does the same when `zhist` is in your `PATH`.
+
+zhist needs zsh to save each command as it runs, which `setopt share_history`, `inc_append_history` or `inc_append_history_time` does. `zhist doctor` checks that and the rest of the setup.
+
+## Keys
+
+| Key | |
+|---|---|
+| typing, paste | narrow by words; a word with upper case matches case |
+| `↑` `↓`, `^P` `^N` | select |
+| `Enter` | put the command on the line, without running it |
+| `Tab`, `shift+Tab` | go through `global`, `dir` and `repo` |
+| `^D` | hide the command from the search, for good |
+| `Esc`, `^G`, `^C` | give the line back as it was |
+| `^A` `^E` `^W` `^U` `^K` | edit the query |
+
+## Commands
+
+```sh
+zhist init zsh                # the code for .zshrc
+zhist init zsh --bind '^X^R'  # bound to another key; --no-bind binds none
+zhist init zsh --no-record    # without the hook that records where commands run
+zhist list --scope repo       # the history of this repository, as text
+zhist list --scope dir --query 'git log' --format tsv
+zhist gc                      # drop the records of commands gone from $HISTFILE
+zhist doctor                  # check the setup
+```
+
+`zhist` in your shell is a function that `zhist init zsh` defines: it passes `$HISTFILE`, which zsh does not export, and the repository you are in.
+
+## What is recorded
+
+For each command zsh saves to `$HISTFILE`, the hook appends a line to `${XDG_DATA_HOME:-~/.local/share}/zhist/records.tsv`: the time, a hash of the command, the directory and the repository. The file holds no command text, is readable by you only, and grows with each command run; `zhist gc` drops the records of commands that are gone from `$HISTFILE`, keeping the newest run of each command in each place, and keeps the file before as `records.tsv.bak`.
+
+A command zsh does not save, such as one starting with a space, one `HISTORY_IGNORE` matches, or one another hook refuses, is not recorded either. Since a command is recorded once the next one shows zsh saved it, the last command of a shell is not recorded.
+
+The repository is named by its `origin`, as `github.com/owner/name`, so that its clones and worktrees are one repository; one without `origin` is named by its path.
 
 ## Development
 
-The tasks are in `mise.toml`: `mise tasks` lists them, and `mise run test`, `mise run lint` and `mise run vuln` are what CI runs. How the packages depend on each other is in [docs/architecture.md](docs/architecture.md).
+The tasks are in `mise.toml`: `mise tasks` lists them, and `mise run test`, `mise run lint` and `mise run vuln` are what CI runs. The tests that run zsh are skipped without it, unless `ZHIST_TEST_ZSH` is set, as CI does. How the packages depend on each other is in [docs/architecture.md](docs/architecture.md).
+
+The version before this rewrite, which kept the history in SQLite, is at the tag [`legacy`](https://github.com/babarot/zsh-history/tree/legacy).
 
 ## License
 
