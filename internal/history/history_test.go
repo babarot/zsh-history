@@ -140,3 +140,18 @@ func TestParseScope(t *testing.T) {
 		t.Error("all: no error")
 	}
 }
+
+func TestHide(t *testing.T) {
+	h := New(commands, rec)
+	if h.Hidden() != 1 {
+		t.Errorf("hidden %d, want 1 (vim)", h.Hidden())
+	}
+	h.Hide(hash.Sum("make"))
+	if got := texts(h.In(Global, Where{})); slices.Contains(got, "make") || h.Hidden() != 2 {
+		t.Errorf("after hiding make: %q, hidden %d", got, h.Hidden())
+	}
+	h.Hide(hash.Sum("not there"))
+	if h.Hidden() != 2 {
+		t.Errorf("hiding what is not there counted: %d", h.Hidden())
+	}
+}

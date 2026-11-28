@@ -75,6 +75,7 @@ type Command struct {
 // History is the commands of $HISTFILE with their records.
 type History struct {
 	commands []entry
+	hidden   int
 }
 
 type entry struct {
@@ -99,11 +100,27 @@ func New(commands []string, rec records.Records) *History {
 	for _, text := range commands {
 		sum := hash.Sum(text)
 		if hidden[sum] {
+			h.hidden++
 			continue
 		}
 		h.commands = append(h.commands, entry{text: text, lower: strings.ToLower(text), hash: sum, runs: runs[sum]})
 	}
 	return h
+}
+
+// Hidden is the number of commands of $HISTFILE that are hidden.
+func (h *History) Hidden() int { return h.hidden }
+
+// Hide leaves the command with hash sum out from now on. It records
+// nothing; the caller appends the record.
+func (h *History) Hide(sum string) {
+	h.commands = slices.DeleteFunc(h.commands, func(e entry) bool {
+		if e.hash == sum {
+			h.hidden++
+			return true
+		}
+		return false
+	})
 }
 
 // In is the commands of scope at where. Global is every command, in the

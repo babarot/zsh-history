@@ -21,7 +21,11 @@ const maxRows = 20
 // message shows every key the message held.
 type Model struct {
 	// in gives the candidates of a scope
-	in      func(history.Scope) []history.Command
+	in func(history.Scope) []history.Command
+	// hide hides a command for good, and hidden is how many are
+	hide    func(history.Command) error
+	hidden  int
+	failure string
 	all     []history.Command
 	scope   history.Scope
 	query   []rune
@@ -58,6 +62,13 @@ func New(in func(history.Scope) []history.Command, scope history.Scope, query st
 	}
 	m.match()
 	return m
+}
+
+// OnHide makes ctrl+d hide the selected command with hide, which records it
+// and leaves it out of what in gives from then on; hidden is how many are
+// hidden already. Without it, ctrl+d does nothing.
+func (m *Model) OnHide(hide func(history.Command) error, hidden int) {
+	m.hide, m.hidden = hide, hidden
 }
 
 // Of is the candidates of commands, the same in every scope: for a search
@@ -121,7 +132,7 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		return
 	}
 	switch k.String() {
-	case "esc", "ctrl+c", "ctrl+g", "enter", "ctrl+j", "up", "ctrl+p", "down", "ctrl+n", "pgup", "pgdown":
+	case "esc", "ctrl+c", "ctrl+g", "enter", "ctrl+j", "up", "ctrl+p", "down", "ctrl+n", "pgup", "pgdown", "ctrl+d":
 		// Keys that use the candidates see them matched to the query
 		m.match()
 	}
@@ -134,6 +145,23 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		if len(m.matches) > 0 {
 			m.result = m.matches[m.sel].Text
 		}
+	case "ctrl+d":
+		// The record is written here, not in a Cmd, so that the frame for
+		// this key shows the command gone
+		if m.hide == nil || len(m.matches) == 0 {
+			break
+		}
+		sel := m.sel
+		if err := m.hide(m.matches[sel]); err != nil {
+			m.failure = "not hidden: " + err.Error()
+			break
+		}
+		m.failure = ""
+		m.hidden++
+		m.all = m.in(m.scope)
+		m.stale = true
+		m.match()
+		m.sel = min(sel, max(0, len(m.matches)-1))
 	case "tab":
 		m.setScope(history.Scopes[(slices.Index(history.Scopes, m.scope)+1)%len(history.Scopes)])
 	case "shift+tab":

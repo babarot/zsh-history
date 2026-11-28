@@ -5,10 +5,12 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/babarot/zsh-history/internal/history"
+	"github.com/babarot/zsh-history/internal/records"
 	"github.com/babarot/zsh-history/internal/search"
 )
 
@@ -46,6 +48,17 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 			}
 			in := func(scope history.Scope) []history.Command { return h.In(scope, where) }
 			m := search.New(in, history.Global, o.query, o.columns, o.lines)
+			recPath, err := records.Path()
+			if err != nil {
+				return failed{err}
+			}
+			m.OnHide(func(c history.Command) error {
+				if err := records.HideCommand(recPath, c.Hash, time.Now()); err != nil {
+					return err
+				}
+				h.Hide(c.Hash)
+				return nil
+			}, h.Hidden())
 			if err := search.Run(stdin, stdout, m); err != nil {
 				return failed{err}
 			}

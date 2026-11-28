@@ -2,7 +2,9 @@ package search
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -427,5 +429,39 @@ func TestScope(t *testing.T) {
 	f = run(t, New(in, history.Global, "", 80, 30), "\t\r")
 	if f[1].result != "make test" {
 		t.Errorf("accepted %q in dir", f[1].result)
+	}
+}
+
+func TestHideKey(t *testing.T) {
+	list := []history.Command{{Text: "a", Hash: "1"}, {Text: "b", Hash: "2"}, {Text: "c", Hash: "3"}}
+	var hidden []string
+	in := func(history.Scope) []history.Command {
+		return slices.DeleteFunc(slices.Clone(list), func(c history.Command) bool { return slices.Contains(hidden, c.Hash) })
+	}
+	m := New(in, history.Global, "", 80, 30)
+	m.OnHide(func(c history.Command) error {
+		if c.Text == "c" {
+			return errors.New("locked")
+		}
+		hidden = append(hidden, c.Hash)
+		return nil
+	}, 4)
+	// Down to b, hide it: the selection stays at that place, now c; c fails
+	f := run(t, m, "\x1b[B", "\x04", "\x04")
+	if g := texts(f[2].rows); strings.Join(g, "|") != "a|c" || !strings.HasPrefix(f[2].rows[2], " │ ") {
+		t.Errorf("after hiding: %q", f[2].rows)
+	}
+	if !strings.Contains(f[2].rows[0], "· 5 hidden") || !strings.Contains(f[0].rows[0], "· 4 hidden") {
+		t.Errorf("titles %q, %q", f[0].rows[0], f[2].rows[0])
+	}
+	if !strings.Contains(f[3].rows[0], "not hidden: locked") || len(texts(f[3].rows)) != 2 {
+		t.Errorf("a failed hide: %q", f[3].rows)
+	}
+	if !strings.Contains(f[0].rows[len(f[0].rows)-1], "ctrl+d hide") {
+		t.Errorf("help %q", f[0].rows[len(f[0].rows)-1])
+	}
+	// Without OnHide, ctrl+d does nothing
+	if f := run(t, New(Of(list), history.Global, "", 80, 30), "\x04"); len(texts(f[1].rows)) != 3 {
+		t.Errorf("ctrl+d hid without OnHide: %q", f[1].rows)
 	}
 }

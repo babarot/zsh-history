@@ -47,14 +47,15 @@ type layer struct {
 }
 
 // reach are the packages of the standard library that reach outside the
-// process, which only the packages listed may use; none yet. zhist reads the
-// history of the shell, so nothing in it talks to the network: an entry for a
-// network package is to be added on purpose, not in passing.
+// process, which only the packages listed may use: syscall for the lock on
+// the records. zhist reads the history of the shell, so nothing in it talks
+// to the network: an entry for a network package is to be added on purpose,
+// not in passing.
 var reach = map[string][]string{
 	"net":      nil,
 	"net/http": nil,
 	"os/exec":  nil,
-	"syscall":  nil,
+	"syscall":  {"internal/records"},
 }
 
 const module = "github.com/babarot/zsh-history"

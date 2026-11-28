@@ -60,3 +60,18 @@ func TestSearchScopes(t *testing.T) {
 		}
 	}
 }
+
+// TestSearchHide hides a command with ctrl+d: it is recorded, and left out
+// of the next list.
+func TestSearchHide(t *testing.T) {
+	setup(t, testHistfile, recs())
+	in := "1 " + hex.EncodeToString([]byte("\x04")) + "\n"
+	var out, errOut bytes.Buffer
+	if code := Run([]string{"search", "--zle"}, strings.NewReader(in), &out, &errOut); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut.String())
+	}
+	stdout, _, code := zhist(t, "list")
+	if code != 0 || strings.Contains(stdout, "go test") || !strings.Contains(stdout, "git status") {
+		t.Errorf("list after hiding the newest: exit %d, %q", code, stdout)
+	}
+}
