@@ -31,7 +31,7 @@ var layers = []layer{
 	{"internal/zsh", 1, []string{"internal/hash"}, nil, "The zsh code zhist init zsh prints"},
 	{"internal/history", 1, []string{"internal/hash", "internal/records"}, nil, "The commands of $HISTFILE with their records, narrowed to a scope and a query"},
 	{"internal/search", 2, []string{"internal/history", "internal/records"}, []string{"charm.land/bubbletea/v2", "github.com/charmbracelet/ultraviolet", "github.com/charmbracelet/x/ansi", "golang.org/x/text"}, "The search the zsh widget shows: its state, and the frames that tell ZLE what to show"},
-	{"internal/app", 3, []string{"internal/histfile", "internal/history", "internal/records", "internal/search", "internal/version", "internal/zsh"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
+	{"internal/app", 3, []string{"internal/hash", "internal/histfile", "internal/history", "internal/records", "internal/search", "internal/version", "internal/zsh"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
 	{"", 4, []string{"internal/app"}, nil, "Calls app.Run"},
 }
 
@@ -47,15 +47,15 @@ type layer struct {
 }
 
 // reach are the packages of the standard library that reach outside the
-// process, which only the packages listed may use: syscall for the lock on
-// the records. zhist reads the history of the shell, so nothing in it talks
+// process, which only the packages listed may use: syscall for the locks on
+// the records and on $HISTFILE. zhist reads the history of the shell, so nothing in it talks
 // to the network: an entry for a network package is to be added on purpose,
 // not in passing.
 var reach = map[string][]string{
 	"net":      nil,
 	"net/http": nil,
 	"os/exec":  nil,
-	"syscall":  {"internal/records"},
+	"syscall":  {"internal/histfile", "internal/records"},
 }
 
 const module = "github.com/babarot/zsh-history"

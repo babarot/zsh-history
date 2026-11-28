@@ -1,11 +1,15 @@
 package histfile
 
 import (
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
+	"time"
 )
 
 func TestParse(t *testing.T) {
@@ -119,5 +123,224 @@ fc -W`
 				t.Errorf("read back\n%q\nwant\n%q", got, want)
 			}
 		})
+	}
+}
+
+func TestReadSettledWaitsForLockFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history")
+	if err := os.WriteFile(path, []byte("ls\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	defer func(w time.Duration) { settleWait = w }(settleWait)
+	settleWait = 300 * time.Millisecond
+	if err := os.WriteFile(path+".LOCK", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadSettled(path); !errors.Is(err, ErrBusy) {
+		t.Errorf("read while %s.LOCK was there: %v", path, err)
+	}
+	// Gone in time, the file is read, and the lock file it made is gone
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		os.Remove(path + ".LOCK")
+	}()
+	if got, err := ReadSettled(path); err != nil || !slices.Equal(got, []string{"ls"}) {
+		t.Errorf("got %q, %v", got, err)
+	}
+	if _, err := os.Lstat(path + ".LOCK"); !os.IsNotExist(err) {
+		t.Errorf("%s.LOCK is left: %v", path, err)
+	}
+	// A stale lock file, as zsh judges one, is taken over
+	if err := os.WriteFile(path+".LOCK", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(path+".LOCK", old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadSettled(path); err != nil {
+		t.Errorf("a stale lock file stopped the read: %v", err)
+	}
+}
+
+// TestReadSettledWhileZshRewrites has zsh write its history again and again
+// in place, as without hist_save_by_copy, with each of its two ways to lock
+// it: every read sees all of it, never a part.
+func TestReadSettledWhileZshRewrites(t *testing.T) {
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		if os.Getenv("ZHIST_TEST_ZSH") != "" {
+			t.Fatal("ZHIST_TEST_ZSH is set but zsh is not found")
+		}
+		t.Skip("zsh is not found")
+	}
+	for _, opt := range []string{"no_hist_fcntl_lock", "hist_fcntl_lock"} {
+		t.Run(opt, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "history")
+			const n = 3000
+			script := `HISTFILE=$1 HISTSIZE=10000 SAVEHIST=10000
+setopt no_hist_save_by_copy ` + opt + `
+for i in {1..` + strconv.Itoa(n) + `}; do print -s -r -- "command number $i with some words"; done
+fc -W
+print ready
+for i in {1..8}; do fc -W; done`
+			cmd := exec.Command(zsh, "-f", "-i", "-c", script, "zsh", path)
+			out, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			buf := make([]byte, 6)
+			if _, err := io.ReadFull(out, buf); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- cmd.Wait() }()
+			reads := 0
+			for {
+				select {
+				case err := <-done:
+					if err != nil {
+						t.Fatal(err)
+					}
+					if reads == 0 {
+						t.Error("no read while zsh wrote")
+					}
+					return
+				default:
+				}
+				got, err := ReadSettled(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				reads++
+				if len(got) != n {
+					t.Fatalf("read %d commands of %d, on read %d", len(got), n, reads)
+				}
+			}
+		})
+	}
+}
+
+// TestReadSettledReadsAgain changes what readLocked checks, once, between
+// its read and its check: ReadSettled reads again, and returns the whole.
+func TestReadSettledReadsAgain(t *testing.T) {
+	for name, change := range map[string]func(path string){
+		// Another shell's way of locking removed the lock file
+		"lock file gone": func(path string) { os.Remove(path + ".LOCK") },
+		"lock file taken over": func(path string) {
+			os.Remove(path + ".LOCK")
+			_ = os.WriteFile(path+".LOCK", []byte("other"), 0o644)
+			go func() { time.Sleep(50 * time.Millisecond); os.Remove(path + ".LOCK") }()
+		},
+		// A shell wrote the file meanwhile
+		"file written": func(path string) {
+			_ = os.WriteFile(path, []byte("ls\npwd\n"), 0o600)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "history")
+			if err := os.WriteFile(path, []byte("ls\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			afterRead = func() {
+				calls++
+				if calls == 1 {
+					change(path)
+				}
+			}
+			defer func() { afterRead = nil }()
+			got, err := ReadSettled(path)
+			if err != nil || calls < 2 {
+				t.Fatalf("got %q, %v after %d reads", got, err, calls)
+			}
+			if want, _ := Read(path); !slices.Equal(got, want) {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestReadSettledStaleLockStays has a stale lock file that cannot be
+// removed: ReadSettled gives up rather than loop.
+func TestReadSettledStaleLockStays(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root removes it anyway")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "history")
+	if err := os.WriteFile(path, []byte("ls\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".LOCK", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(path+".LOCK", old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(dir, 0o700) }()
+	done := make(chan error, 1)
+	go func() { _, err := ReadSettled(path); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("read past a lock file it could not remove")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("ReadSettled did not return")
+	}
+}
+
+// TestReadSettledWantsAQuietWholeFile takes a file as whole only when it
+// ends in a newline and has not been written for a moment.
+func TestReadSettledWantsAQuietWholeFile(t *testing.T) {
+	defer func(w time.Duration) { settleWait = w }(settleWait)
+	settleWait = 300 * time.Millisecond
+	path := filepath.Join(t.TempDir(), "history")
+	// Cut in the middle of a line, as a rewrite may leave it
+	if err := os.WriteFile(path, []byte("ls\npw"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadSettled(path); !errors.Is(err, ErrBusy) {
+		t.Errorf("read a file cut mid-line: %v", err)
+	}
+	// Written just now, and kept being written: busy
+	if err := os.WriteFile(path, []byte("ls\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(50 * time.Millisecond):
+				now := time.Now()
+				_ = os.Chtimes(path, now, now)
+			}
+		}
+	}()
+	_, err := ReadSettled(path)
+	close(stop)
+	if !errors.Is(err, ErrBusy) {
+		t.Errorf("read a file being written: %v", err)
+	}
+	// Quiet for long enough, it is read
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadSettled(path); err != nil || !slices.Equal(got, []string{"ls"}) {
+		t.Errorf("got %q, %v", got, err)
 	}
 }

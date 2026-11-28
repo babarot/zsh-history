@@ -4,8 +4,15 @@ package histfile
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"slices"
+	"strings"
+	"syscall"
+	"time"
 )
 
 // Read is the commands in the HISTFILE at path, newest first, each text once.
@@ -125,4 +132,175 @@ func unmetafy(b []byte) []byte {
 		out = append(out, b[i])
 	}
 	return out
+}
+
+// settleWait is how long ReadSettled waits for a shell writing $HISTFILE.
+var settleWait = 3 * time.Second
+
+// afterRead, for tests, runs between reading the file and checking it.
+var afterRead func()
+
+// ErrBusy is returned when a shell keeps writing $HISTFILE.
+var ErrBusy = errors.New("a shell is writing it")
+
+// quiet is how long $HISTFILE must have gone unwritten for ReadSettled to
+// take it as whole.
+var quiet = 500 * time.Millisecond
+
+// ReadSettled reads the HISTFILE at path as Read does, but only a whole
+// file, waiting up to settleWait: it waits for the file to be quiet, then
+// reads it once under zsh's locks with ReadWhole, and starts over when that
+// read is not whole.
+func ReadSettled(path string) ([]string, error) {
+	deadline := time.Now().Add(settleWait)
+	for {
+		if err := WaitQuiet(path, deadline); err != nil {
+			return nil, err
+		}
+		commands, err := ReadWhole(path)
+		if !errors.Is(err, ErrBusy) {
+			return commands, err
+		}
+		if time.Now().After(deadline) {
+			return nil, err
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// WaitQuiet waits, taking no lock, until the HISTFILE at path has gone
+// unwritten for a moment, or deadline passes. A caller that holds a lock
+// shells wait for, as gc does, waits here first, so that the shells do not
+// wait as long.
+func WaitQuiet(path string, deadline time.Time) error {
+	for {
+		fi, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		if time.Since(fi.ModTime()) >= quiet {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%s: %w", path, ErrBusy)
+		}
+		time.Sleep(min(quiet-time.Since(fi.ModTime()), 100*time.Millisecond) + time.Millisecond)
+	}
+}
+
+// ReadWhole reads the HISTFILE at path once, holding the locks zsh takes to
+// write it, and returns ErrBusy unless the file is whole. Without
+// hist_save_by_copy zsh truncates the file and writes it again in place,
+// and a caller that drops what is not in the file, as gc does, must not
+// read it halfway. zsh locks the file to write it, by making path.LOCK, or
+// with hist_fcntl_lock instead with an fcntl lock; ReadWhole takes both,
+// briefly, so that a shell that writes meanwhile waits. The locks are not
+// enough: shells with the two ways remove each other's lock file, and with
+// hist_fcntl_lock zsh drops its own lock before it rewrites. So the file is
+// whole only when it ends in a newline, had not been written for a moment,
+// and did not change while it was read. It does not wait for a shell that
+// holds zsh's locks: it returns ErrBusy at once.
+func ReadWhole(path string) ([]string, error) {
+	// zsh's locks are tried once, not waited for: a caller holding a lock
+	// of its own, as gc does, waits and tries again after letting go of it
+	commands, whole, err := readLocked(path, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if !whole {
+		return nil, fmt.Errorf("%s: %w", path, ErrBusy)
+	}
+	return commands, nil
+}
+
+// readLocked reads path under zsh's locks, and reports whether what it read
+// is whole: neither the file nor the lock file changed meanwhile.
+func readLocked(path string, deadline time.Time) ([]string, bool, error) {
+	lockPath := path + ".LOCK"
+	mark, unlock, err := lockLikeZsh(lockPath, deadline)
+	if err != nil {
+		return nil, false, err
+	}
+	defer unlock()
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	lk := syscall.Flock_t{Type: syscall.F_RDLCK, Whence: io.SeekStart}
+	for {
+		err := syscall.FcntlFlock(f.Fd(), syscall.F_SETLK, &lk)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, syscall.EAGAIN) && !errors.Is(err, syscall.EACCES) && !errors.Is(err, syscall.EINTR) {
+			return nil, false, err
+		}
+		if time.Now().After(deadline) {
+			return nil, false, fmt.Errorf("%s: %w", path, ErrBusy)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	before, err := f.Stat()
+	if err != nil {
+		return nil, false, err
+	}
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return nil, false, err
+	}
+	if afterRead != nil {
+		afterRead()
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		return nil, false, err
+	}
+	still, _ := os.ReadFile(lockPath)
+	whole := os.SameFile(before, after) && before.Size() == after.Size() &&
+		before.ModTime().Equal(after.ModTime()) && int64(len(data)) == after.Size() &&
+		string(still) == mark &&
+		time.Since(after.ModTime()) >= quiet &&
+		(len(data) == 0 || data[len(data)-1] == '\n')
+	// Closing f releases the fcntl lock
+	return Parse(data), whole, nil
+}
+
+// lockLikeZsh makes the lock file zsh makes to write its history, as zsh
+// makes it: a file of this process's id, created only when none is there.
+// A lock file older than 10 seconds zsh takes as stale, and so does this.
+// It returns what it wrote, to tell later whether the file is still its own.
+func lockLikeZsh(lockPath string, deadline time.Time) (string, func(), error) {
+	host, _ := os.Hostname()
+	mark := fmt.Sprintf("%d %s %d\n", os.Getpid(), host, time.Now().UnixNano())
+	for {
+		f, err := os.OpenFile(lockPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err == nil {
+			_, werr := f.WriteString(mark)
+			if err := errors.Join(werr, f.Close()); err != nil {
+				os.Remove(lockPath)
+				return "", nil, err
+			}
+			unlock := func() {
+				// Only its own: another shell may have taken over meanwhile
+				if b, _ := os.ReadFile(lockPath); string(b) == mark {
+					os.Remove(lockPath)
+				}
+			}
+			return mark, unlock, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return "", nil, err
+		}
+		if fi, err := os.Lstat(lockPath); err == nil && time.Since(fi.ModTime()) > 10*time.Second {
+			if err := os.Remove(lockPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return "", nil, fmt.Errorf("a stale lock file is in the way: %w", err)
+			}
+			continue
+		}
+		if time.Now().After(deadline) {
+			return "", nil, fmt.Errorf("%s: %w (%s is there)", strings.TrimSuffix(lockPath, ".LOCK"), ErrBusy, lockPath)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
