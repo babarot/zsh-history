@@ -293,3 +293,21 @@ func TestGlobalDays(t *testing.T) {
 		t.Errorf("headings %q", h)
 	}
 }
+
+// TestTinyHeights checks that the rows that say how many more never make
+// the frame taller than the terminal.
+func TestTinyHeights(t *testing.T) {
+	var list []history.Command
+	for i := range 10 {
+		list = append(list, history.Command{Text: fmt.Sprintf("cmd %d", i)})
+	}
+	for lines := 1; lines <= 12; lines++ {
+		for sel := range 10 {
+			m := New(Of(list), history.Global, "", 80, lines)
+			m.sel = sel
+			if got := len(m.layout()); got != m.rows+2 {
+				t.Errorf("%d lines, sel %d: %d rows, want %d", lines, sel, got, m.rows+2)
+			}
+		}
+	}
+}

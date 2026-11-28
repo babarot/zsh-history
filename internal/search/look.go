@@ -275,9 +275,11 @@ func (m *Model) window() []item {
 	// selected row stays in view, with its heading when it comes first
 	top := min(m.view, n-1)
 	avail := m.rows
+	// Below three rows they would leave too little of the list, or none
+	moreRows := m.rows >= 3
 	for range 4 {
 		avail = m.rows
-		if n > m.rows {
+		if moreRows && n > m.rows {
 			if top > 0 {
 				avail--
 			}
@@ -300,10 +302,10 @@ func (m *Model) window() []item {
 	}
 	m.view = top
 	shown := slices.Clone(items[top:min(n, top+avail)])
-	if top > 0 {
+	if moreRows && top > 0 {
 		shown = append([]item{{index: -1, more: -1, count: m.countIn(items[:top])}}, shown...)
 	}
-	if end := top + avail; end < n {
+	if end := top + avail; moreRows && end < n {
 		days := m.daysIn(items[end:])
 		if items[end].index >= 0 && top+avail > 0 {
 			// The day of the last row shown goes on below
