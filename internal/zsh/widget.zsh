@@ -117,6 +117,17 @@ _zhist_apply() {
   return 2
 }
 
+# _zhist_redraw redraws the line and the rows as one picture: the terminal
+# shows none of it until the end (synchronized output, which a terminal
+# without it ignores), and the cursor is hidden meanwhile. Otherwise the
+# cursor shows on each row as ZLE goes through them, since a move rewrites
+# two rows, a character at a time for their colors.
+_zhist_redraw() {
+  print -rn -- $'\e[?2026h\e[?25l' >$TTY 2>/dev/null
+  zle -R
+  print -rn -- $'\e[?25h\e[?2026l' >$TTY 2>/dev/null
+}
+
 _zhist_search() {
   emulate -L zsh
   setopt localtraps no_monitor no_notify
@@ -157,7 +168,7 @@ _zhist_search() {
   _zhist_apply 0 $out
   rc=$?
   if (( rc == 0 )); then
-    zle -R
+    _zhist_redraw
     while :; do
       # read waits through a trapped SIGINT, so wait in short slices and
       # look at the flag between them
@@ -206,7 +217,7 @@ _zhist_search() {
       rc=$?
       (( rc )) && break
       (( interrupted )) && break
-      zle -R
+      _zhist_redraw
     done
   fi
   local msg=
@@ -230,7 +241,7 @@ _zhist_search() {
     CURSOR=$origcursor
   fi
   (( $+functions[_zsh_highlight] )) && _zsh_highlight
-  zle -R
+  _zhist_redraw
   # After the rows are gone, so that no list looks alive beside the message
   [[ -n $msg ]] && zle -M $msg
   return 0
