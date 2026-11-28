@@ -12,19 +12,27 @@ import (
 // look to use: the default where the file is wrong, or all of it when the
 // file cannot be read.
 func loadLook() (search.Look, error) {
+	look, _, err := loadUI()
+	return look, err
+}
+
+// loadUI is the look and whether the mouse is on, as the config file gives
+// them, with the defaults where it is wrong.
+func loadUI() (search.Look, bool, error) {
 	path, err := config.Path()
 	if err != nil {
-		return search.DefaultLook, err
+		return search.DefaultLook, true, err
 	}
 	c, err := config.Load(path)
 	if err != nil {
-		return search.DefaultLook, err
+		return search.DefaultLook, true, err
 	}
+	mouse := c.UI.Mouse == nil || *c.UI.Mouse
 	look, err := search.LookFrom(c.UI)
 	if err != nil {
-		return look, &configError{path: path, err: err}
+		return look, mouse, &configError{path: path, err: err}
 	}
-	return look, nil
+	return look, mouse, nil
 }
 
 // shortConfigError is err for the search's title, which has little room:

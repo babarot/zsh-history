@@ -19,6 +19,10 @@ import (
 //	p <row>                  a row of POSTDISPLAY, after a newline
 //	h <start> <end> <style>  a region_highlight entry, from the start of
 //	                         BUFFER, in characters
+//	m                        the mouse is on: the widget turns it on in
+//	                         the terminal, and off when the search ends
+//	a                        once drawn, ask the terminal where the cursor
+//	                         is, and send the answer as keys
 //	r <command>              accepted: the last frame
 //	x                        canceled: the last frame
 func (m *Model) WriteFrame(w io.Writer, n int) error {
@@ -39,6 +43,18 @@ func (m *Model) WriteFrame(w io.Writer, n int) error {
 
 func (m *Model) writeScreen(b *bufio.Writer) {
 	fmt.Fprintf(b, "q\t%s\nc\t%d\n", records.Escape(string(m.query)), m.pos)
+	if m.mouse {
+		fmt.Fprint(b, "m\n")
+		// The command line took more or fewer lines: the screen may have
+		// scrolled, so where it is is asked again
+		if m.anchor.known && m.lines() != m.anchor.lines {
+			m.ask, m.anchor.lines = true, m.lines()
+		}
+		if m.ask {
+			fmt.Fprint(b, "a\n")
+			m.ask = false
+		}
+	}
 	// POSTDISPLAY follows BUFFER, and each row a newline
 	pos := len(m.query)
 	for _, row := range m.layout() {

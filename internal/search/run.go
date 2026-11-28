@@ -195,6 +195,14 @@ func translate(ev uv.Event) tea.Msg {
 		return tea.PasteStartMsg(ev)
 	case uv.PasteEndEvent:
 		return tea.PasteEndMsg(ev)
+	case uv.MouseClickEvent:
+		return tea.MouseClickMsg(ev)
+	case uv.MouseWheelEvent:
+		return tea.MouseWheelMsg(ev)
+	case uv.MouseReleaseEvent:
+		return tea.MouseReleaseMsg(ev)
+	case uv.CursorPositionEvent:
+		return CursorMsg{X: ev.X, Y: ev.Y}
 	}
 	return nil
 }

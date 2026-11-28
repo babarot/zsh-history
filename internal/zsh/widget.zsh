@@ -82,14 +82,16 @@ _zhist_readline() {
 _zhist_apply() {
   local want=$1 fd=$2 line kind rest REPLY
   local -a rows hl
-  local q= c=0 seen=0 end=
+  local q= c=0 seen=0 end= fm=0 fa=0
   local -F deadline=$(( EPOCHREALTIME + 2 ))
   while _zhist_readline $fd $deadline; do
     line=$REPLY
     kind=${line%%$'\t'*}
     rest=${line#*$'\t'}
     case $kind in
-      (s) (( seen = rest == want )); rows=(); hl=(); q= c=0 end= ;;
+      (s) (( seen = rest == want )); rows=(); hl=(); q= c=0 end= fm=0 fa=0 ;;
+      (m) fm=1 ;;
+      (a) fa=1 ;;
       (q) _zhist_unescape $rest; q=$REPLY ;;
       (c) c=$rest ;;
       # What this system's zsh cannot print it would show as <1f979> and
@@ -104,6 +106,7 @@ _zhist_apply() {
         [[ -n $end ]] && return 1
         BUFFER=$q
         CURSOR=$c
+        (( mouse = fm, askpos = askpos || fa ))
         POSTDISPLAY=$'\n'${(pj:\n:)rows}
         # fast-syntax-highlighting colors only after a widget it wrapped;
         # run it here so the query is colored while typing. It sets
@@ -128,14 +131,30 @@ _zhist_redraw() {
   { print -rn -- $'\e[?2026h\e[?25l' >$TTY } 2>/dev/null
   zle -R
   { print -rn -- $'\e[?25h\e[?2026l' >$TTY } 2>/dev/null
+  # The mouse goes on with the first frame that asks for it, reported in
+  # SGR, and off when the search ends
+  if (( mouse != mouseon )); then
+    if (( mouse )); then
+      { print -rn -- $'\e[?1000h\e[?1006h' >$TTY } 2>/dev/null
+    else
+      { print -rn -- $'\e[?1006l\e[?1000l' >$TTY } 2>/dev/null
+    fi
+    (( mouseon = mouse ))
+  fi
+  # Where the cursor is, now that ZLE has put it back on the line, asked in
+  # the form that never reads as a key (DECXCPR); the answer comes as keys
+  if (( askpos )); then
+    { print -rn -- $'\e[?6n' >$TTY } 2>/dev/null
+    (( askpos = 0, askwait = 1 ))
+  fi
 }
-
 _zhist_search() {
   emulate -L zsh
   setopt localtraps no_monitor no_notify
   local orig=$BUFFER dir key c ptail= REPLY
   local -i origcursor=$CURSOR
   local -i in=-1 out=-1 pid=0 n=0 interrupted=0 rc=0 pasting=0 cols=0 lines=0
+  local -i mouse=0 mouseon=0 askpos=0 askwait=0
   typeset -g _zhist_result= _zhist_rbuf=
   _zhist_lines=() _zhist_li=1
   if (( ! $+commands[zhist] )); then
@@ -224,6 +243,7 @@ _zhist_search() {
           ptail=${ptail[-5,-1]}
         fi
       fi
+      [[ $key == $'\e[?'*R ]] && askwait=0
       _zhist_hex $key
       print -r -u $in -- "$(( ++n )) $REPLY" 2>/dev/null || break
       _zhist_apply $n $out
@@ -244,6 +264,19 @@ _zhist_search() {
   exec {in}>&- {out}>&-
   kill $pid 2>/dev/null
   zf_rm -rf -- $dir 2>/dev/null
+  # An answer about the cursor still on its way would reach ZLE as keys:
+  # it is read and dropped, and anything else read is given back to ZLE.
+  # A terminal that never answers costs a moment
+  if (( askwait )) && read -t 0.05 -k c; then
+    if [[ $c == $'\e' ]]; then
+      while read -t 0.05 -k key; do
+        c+=$key
+        [[ $key == [@-~] && $c != $'\e[' ]] && break
+      done
+    fi
+    [[ $c == $'\e[?'*R ]] || zle -U -- "$c"
+  fi
+  (( mouse = 0, askpos = 0 ))
   POSTDISPLAY=
   region_highlight=("${(@)region_highlight:#*memo=zhist}")
   if (( rc == 1 )) && [[ -n $_zhist_result ]]; then

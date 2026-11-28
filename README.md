@@ -58,6 +58,8 @@ zhist needs zsh to save each command as it runs, which `setopt share_history`, `
 | `Esc`, `^G`, `^C` | give the line back as it was |
 | `^A` `^E` `^W` `^U` `^K` | edit the query |
 
+With the mouse, a click selects a command and a click on the selected one puts it on the line; the wheel moves the selection, a click on the scope changes it, and a click on the row that says how many more pages there. While the search is open the terminal sends the mouse to it, so selecting text takes the key your terminal uses to get past that, often shift or option.
+
 ## Config
 
 `~/.config/zhist/config.yaml` (under `$XDG_CONFIG_HOME` when it is set, or the file `$ZHIST_CONFIG` names) sets how the search looks. Every key is optional; a change shows from the next `^R`.
@@ -71,6 +73,7 @@ ui:
   day_headings: true     # divide the list into days
   cursor_row: true       # paint the selected row
   scopes: name           # show the scope's name, or all three scopes with tabs
+  mouse: true            # take the mouse while the search is open
 ```
 
 A key or value zhist does not know is an error: the search still opens, with the default where the file is wrong, and says what is wrong in its title. `zhist doctor` checks the file.

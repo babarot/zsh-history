@@ -52,8 +52,9 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 			m.SetGlobalDays(h.Timed())
 			// A config with errors still opens the search, with the default
 			// look where it is wrong, so that a typo never takes ^R away
-			look, err := loadLook()
+			look, mouse, err := loadUI()
 			m.SetLook(look)
+			m.SetMouse(mouse)
 			if err != nil {
 				m.SetNotice(shortConfigError(err))
 			}
