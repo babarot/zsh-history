@@ -216,7 +216,7 @@ cd -- $1; print -r -- "[$_zhist_repo]"`, root)
 // repository to the zhist on PATH.
 func TestFunction(t *testing.T) {
 	bin := t.TempDir()
-	write(t, filepath.Join(bin, "zhist"), "#!/bin/sh\nprintf '%s|%s|%s\\n' \"$ZHIST_HISTFILE\" \"$ZHIST_REPO\" \"$*\"\n")
+	write(t, filepath.Join(bin, "zhist"), "#!/bin/sh\nprintf '%s|%s|%s|%s|%s|%s\\n' \"$ZHIST_HISTFILE\" \"$ZHIST_REPO\" \"$ZHIST_SETOPTS\" \"$ZHIST_HOOKS\" \"$ZHIST_SAVEHIST\" \"$*\"\n")
 	if err := os.Chmod(filepath.Join(bin, "zhist"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -224,9 +224,14 @@ func TestFunction(t *testing.T) {
 	write(t, filepath.Join(root, "r/.git/config"), "[remote \"origin\"]\n\turl = git@github.com:x/r.git\n")
 	got := run(t, `path=($1 $path)
 HISTFILE=/tmp/h
+setopt share_history no_hist_save_by_copy
+SAVEHIST=500
 cd -- $2/r && zhist list --scope 'repo x'
+zhist doctor
 print -r -- "[${ZHIST_HISTFILE-unset}]"`, bin, root)
-	want := "/tmp/h|github.com/x/r|list --scope repo x\n[unset]\n"
+	// What doctor checks goes only to doctor. The init code of these tests
+	// has the record hook and binds ^R
+	want := "/tmp/h|github.com/x/r|||500|list --scope repo x\n/tmp/h|github.com/x/r|share_history|record search|500|doctor\n[unset]\n"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
