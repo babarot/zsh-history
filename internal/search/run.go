@@ -195,6 +195,22 @@ func translate(ev uv.Event) tea.Msg {
 		return tea.PasteStartMsg(ev)
 	case uv.PasteEndEvent:
 		return tea.PasteEndMsg(ev)
+	case uv.MouseClickEvent:
+		return tea.MouseClickMsg(ev)
+	case uv.MouseWheelEvent:
+		return tea.MouseWheelMsg(ev)
+	case uv.MouseReleaseEvent:
+		return tea.MouseReleaseMsg(ev)
+	case uv.CursorPositionEvent:
+		return CursorMsg{X: ev.X, Y: ev.Y}
+	case uv.MultiEvent:
+		// On the first row, an answer about the cursor reads the same as a
+		// modified F3, and comes as both; the search has no use for F3
+		for _, e := range ev {
+			if c, ok := e.(uv.CursorPositionEvent); ok {
+				return CursorMsg{X: c.X, Y: c.Y}
+			}
+		}
 	}
 	return nil
 }

@@ -175,10 +175,7 @@ func (m *Model) layout() [][]seg {
 }
 
 func (m *Model) title(w int) []seg {
-	left := append([]seg{{" ", style{}}, {"zhist", style{fg: m.th().Title, bold: true}}}, seg{fmt.Sprintf("  %d of %d", len(m.matches), len(m.all)), fg(m.th().Desc)})
-	if m.hidden > 0 {
-		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
-	}
+	left, right := m.titleLeft(), m.titleRight()
 	var notes []seg
 	if m.notice != "" {
 		notes = append(notes, seg{"  " + m.notice, fg(m.th().Failure)})
@@ -186,6 +183,24 @@ func (m *Model) title(w int) []seg {
 	if m.failure != "" {
 		notes = append(notes, seg{"  " + m.failure, fg(m.th().Failure)})
 	}
+	// The notes take what the scope leaves, so that it stays in view
+	if room := w - width(left) - width(right) - 2; len(notes) > 0 && room > 4 {
+		left = append(left, clip(notes, room)...)
+	}
+	return spread(left, right, w)
+}
+
+// titleLeft is the title's start: zhist and the counts.
+func (m *Model) titleLeft() []seg {
+	left := []seg{{" ", style{}}, {"zhist", style{fg: m.th().Title, bold: true}}, {fmt.Sprintf("  %d of %d", len(m.matches), len(m.all)), fg(m.th().Desc)}}
+	if m.hidden > 0 {
+		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
+	}
+	return left
+}
+
+// titleRight is the title's end: the place, and the scope.
+func (m *Model) titleRight() []seg {
 	var right []seg
 	switch m.scope {
 	case history.Dir:
@@ -211,11 +226,7 @@ func (m *Model) title(w int) []seg {
 	} else {
 		right = append(right, seg{"scope: ", fg(m.th().Desc)}, seg{m.scope.String(), style{fg: m.th().Scope, bold: true}})
 	}
-	// The notes take what the scope leaves, so that it stays in view
-	if room := w - width(left) - width(right) - 2; len(notes) > 0 && room > 4 {
-		left = append(left, clip(notes, room)...)
-	}
-	return spread(left, right, w)
+	return right
 }
 
 // th is the theme of the look.

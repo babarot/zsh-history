@@ -31,6 +31,19 @@ type Model struct {
 	// notice is about the config, shown for the whole search, unlike
 	// failure, which the next key clears
 	notice string
+	// mouse is whether the mouse is on; ask makes the next frame ask where
+	// the cursor is, and anchor is where the command line was found
+	mouse  bool
+	ask    bool
+	anchor anchor
+	// asked are the asks whose answers are due, oldest first, each with the
+	// query and cursor of the frame that asked, which its answer is about.
+	// An answer that comes with none due is a key that reads the same, and
+	// dropped
+	asked []asked
+	// pressed is the candidate a press on the selected row was on, which
+	// its release accepts; -1 for none
+	pressed int
 	// look is how it looks, place where the shell is, home the user's home
 	// for writing ~, now the time to say ages by
 	look  Look
@@ -69,7 +82,7 @@ type Model struct {
 // size. in gives the candidates of each scope, newest first, as
 // history.History.In does; Tab goes through the scopes.
 func New(in func(history.Scope) []history.Command, scope history.Scope, query string, columns, lines int) *Model {
-	m := &Model{in: in, scope: scope, all: in(scope), query: []rune(query), width: columns, look: DefaultLook, now: time.Now}
+	m := &Model{in: in, scope: scope, all: in(scope), query: []rune(query), width: columns, look: DefaultLook, now: time.Now, pressed: -1}
 	m.home, _ = os.UserHomeDir()
 	m.pos = len(m.query)
 	m.stale = true
@@ -182,6 +195,15 @@ func (m *Model) Update(msg tea.Msg) {
 		m.key(msg)
 	case SizeMsg:
 		m.resize(msg.Columns, msg.Lines)
+		m.ask = m.mouse
+	case CursorMsg:
+		if len(m.asked) > 0 {
+			a := m.asked[0]
+			m.asked = m.asked[1:]
+			m.cursorAt(msg.X, msg.Y, a)
+		}
+	case tea.MouseClickMsg, tea.MouseReleaseMsg, tea.MouseWheelMsg:
+		m.mouseEvent(msg)
 	}
 }
 

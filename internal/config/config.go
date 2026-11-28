@@ -31,6 +31,7 @@ type UI struct {
 	DayHeadings *bool     `yaml:"day_headings"`
 	CursorRow   *bool     `yaml:"cursor_row"`
 	Scopes      string    `yaml:"scopes"`
+	Mouse       *bool     `yaml:"mouse"`
 }
 
 // Path is where the config file is: $ZHIST_CONFIG, or config.yaml under
