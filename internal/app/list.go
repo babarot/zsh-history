@@ -1,0 +1,131 @@
+package app
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/spf13/cobra"
+
+	"github.com/babarot/zsh-history/internal/histfile"
+	"github.com/babarot/zsh-history/internal/history"
+	"github.com/babarot/zsh-history/internal/records"
+)
+
+// The environment the shell function that zhist init zsh defines passes:
+// $HISTFILE, which zsh does not export, and the repository the hook found
+// for the current directory.
+const (
+	EnvHistfile = "ZHIST_HISTFILE"
+	EnvRepo     = "ZHIST_REPO"
+)
+
+type listOptions struct {
+	scope  string
+	dir    string
+	repo   string
+	query  string
+	format string
+}
+
+func newListCommand(stdout io.Writer) *cobra.Command {
+	var o listOptions
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "print the history, narrowed to a scope and a query, newest first",
+		Long: `Print the commands in $HISTFILE, narrowed to a scope and a query, newest first.
+
+In the scopes dir and repo, the commands run there come first, the one run
+there last first, and after them the commands zhist has no record of.
+
+text prints a command a line, with backslashes, tabs and newlines in it as \\,
+\t and \n. tsv prints, tab-separated, 1 when the command was run in the scope
+or 0, when it was last run there in Unix seconds or 0, its hash, and the
+command written as in text.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !cmd.Flags().Changed("repo") {
+				o.repo = os.Getenv(EnvRepo)
+			}
+			return o.run(stdout)
+		},
+	}
+	flags := cmd.Flags()
+	flags.StringVar(&o.scope, "scope", "global", "global, dir or repo")
+	flags.StringVar(&o.dir, "dir", "", "the directory of the scope dir (default the current directory)")
+	flags.StringVar(&o.repo, "repo", "", "the repository of the scope repo, as the records name it (default $"+EnvRepo+")")
+	flags.StringVar(&o.query, "query", "", "words each command must hold; upper case only matches upper case")
+	flags.StringVar(&o.format, "format", "text", "text or tsv")
+	return cmd
+}
+
+func (o listOptions) run(stdout io.Writer) error {
+	scope, err := history.ParseScope(o.scope)
+	if err != nil {
+		return err
+	}
+	if o.format != "text" && o.format != "tsv" {
+		return fmt.Errorf("unknown format %q: use text or tsv", o.format)
+	}
+	where, err := o.where()
+	if err != nil {
+		return failed{err}
+	}
+	h, err := load()
+	if err != nil {
+		return failed{err}
+	}
+	w := bufio.NewWriter(stdout)
+	for _, c := range history.Match(h.In(scope, where), o.query) {
+		if o.format == "tsv" {
+			in := "0"
+			if c.InScope {
+				in = "1"
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t", in, strconv.FormatInt(c.Last, 10), c.Hash)
+		}
+		fmt.Fprintln(w, records.Escape(c.Text))
+	}
+	return w.Flush()
+}
+
+func (o listOptions) where() (history.Where, error) {
+	dir := o.dir
+	if dir == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			return history.Where{}, err
+		}
+		dir = wd
+	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return history.Where{}, err
+	}
+	return history.Where{Dir: dir, Repo: o.repo}, nil
+}
+
+// load reads $HISTFILE, as the shell function passes it, and the records.
+func load() (*history.History, error) {
+	path := os.Getenv(EnvHistfile)
+	if path == "" {
+		return nil, errors.New(EnvHistfile + " is not set: run zhist through the shell function eval \"$(zhist init zsh)\" defines")
+	}
+	commands, err := histfile.Read(path)
+	if err != nil {
+		return nil, err
+	}
+	recPath, err := records.Path()
+	if err != nil {
+		return nil, err
+	}
+	rec, err := records.Read(recPath)
+	if err != nil {
+		return nil, err
+	}
+	return history.New(commands, rec), nil
+}

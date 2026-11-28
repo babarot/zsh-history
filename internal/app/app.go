@@ -3,6 +3,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -11,8 +12,14 @@ import (
 	"github.com/babarot/zsh-history/internal/version"
 )
 
+// failed is what a command returns when it could not do its work, as opposed
+// to being called wrongly.
+type failed struct{ error }
+
+func (f failed) Unwrap() error { return f.error }
+
 // Run runs zhist with args (without the program name) and returns the exit
-// code: 2 when it was called wrongly.
+// code: 1 when a command failed, 2 when it was called wrongly.
 func Run(args []string, stdout, stderr io.Writer) int {
 	root := newRootCommand(stdout, stderr)
 	root.SetArgs(args)
@@ -21,6 +28,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	fmt.Fprintf(stderr, "zhist: %v\n", err)
+	if _, ok := errors.AsType[failed](err); ok {
+		return 1
+	}
 	fmt.Fprint(stderr, cmd.UsageString())
 	return 2
 }
@@ -43,7 +53,7 @@ func newRootCommand(stdout, stderr io.Writer) *cobra.Command {
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.Flags().BoolP("version", "v", false, "print the version and revision")
 
-	root.AddCommand(newVersionCommand(stdout))
+	root.AddCommand(newVersionCommand(stdout), newListCommand(stdout))
 	return root
 }
 
