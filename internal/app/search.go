@@ -1,0 +1,60 @@
+package app
+
+import (
+	"errors"
+	"io"
+	"os"
+	"os/signal"
+
+	"github.com/spf13/cobra"
+
+	"github.com/babarot/zsh-history/internal/history"
+	"github.com/babarot/zsh-history/internal/search"
+)
+
+type searchOptions struct {
+	zle     bool
+	query   string
+	columns int
+	lines   int
+}
+
+// newSearchCommand is the search the zsh widget runs. It is not for people:
+// it reads the widget's messages on stdin and writes frames for ZLE on
+// stdout, so it is left out of the help.
+func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
+	var o searchOptions
+	cmd := &cobra.Command{
+		Use:    "search",
+		Short:  "the search the zsh widget runs",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			if !o.zle {
+				return errors.New("search runs only for the zsh widget, with --zle")
+			}
+			// ^C at the widget reaches the whole process group as SIGINT;
+			// the widget ends the search, so this neither dies nor prints
+			signal.Ignore(os.Interrupt)
+			where, err := listOptions{repo: os.Getenv(EnvRepo)}.where()
+			if err != nil {
+				return failed{err}
+			}
+			h, err := load()
+			if err != nil {
+				return failed{err}
+			}
+			m := search.New(h.In(history.Global, where), history.Global, o.query, o.columns, o.lines)
+			if err := search.Run(stdin, stdout, m); err != nil {
+				return failed{err}
+			}
+			return nil
+		},
+	}
+	flags := cmd.Flags()
+	flags.BoolVar(&o.zle, "zle", false, "talk to the zsh widget")
+	flags.StringVar(&o.query, "query", "", "the query to start with")
+	flags.IntVar(&o.columns, "columns", 80, "the width of the terminal")
+	flags.IntVar(&o.lines, "lines", 24, "the height of the terminal")
+	return cmd
+}

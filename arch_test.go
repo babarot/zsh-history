@@ -30,8 +30,9 @@ var layers = []layer{
 
 	{"internal/zsh", 1, []string{"internal/hash"}, nil, "The zsh code zhist init zsh prints"},
 	{"internal/history", 1, []string{"internal/hash", "internal/records"}, nil, "The commands of $HISTFILE with their records, narrowed to a scope and a query"},
-	{"internal/app", 2, []string{"internal/histfile", "internal/history", "internal/records", "internal/version", "internal/zsh"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
-	{"", 3, []string{"internal/app"}, nil, "Calls app.Run"},
+	{"internal/search", 2, []string{"internal/history", "internal/records"}, []string{"charm.land/bubbletea/v2", "github.com/charmbracelet/ultraviolet", "github.com/charmbracelet/x/ansi", "golang.org/x/text"}, "The search the zsh widget shows: its state, and the frames that tell ZLE what to show"},
+	{"internal/app", 3, []string{"internal/histfile", "internal/history", "internal/records", "internal/search", "internal/version", "internal/zsh"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
+	{"", 4, []string{"internal/app"}, nil, "Calls app.Run"},
 }
 
 // layer is a package's place: its layer, the packages of this module

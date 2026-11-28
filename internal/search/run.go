@@ -1,0 +1,162 @@
+package search
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/hex"
+	"io"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+)
+
+// A message from the widget is one line, "<n> <hex>": its number, counting
+// from 1, and the bytes of the keys it read, in hex. Each gets one frame,
+// "s <n>" to "e", written once Update has seen all its keys.
+
+// seqMsg comes after the keys of message n.
+type seqMsg int
+
+// endMsg is the end of the widget's messages.
+type endMsg struct{}
+
+// program runs the model in bubbletea, which neither reads a terminal nor
+// draws: the keys come through Send, the frames go to out.
+type program struct {
+	m   *Model
+	out io.Writer
+	err error
+}
+
+func (p *program) Init() tea.Cmd { return nil }
+
+func (p *program) View() tea.View { return tea.NewView("") }
+
+func (p *program) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case seqMsg:
+		// What the frame shows changes only here and in m.Update, never in a
+		// Cmd, whose result could come after this message
+		if err := p.m.WriteFrame(p.out, int(msg)); err != nil {
+			p.err = err
+			return p, tea.Quit
+		}
+		if _, _, done := p.m.Done(); done {
+			return p, tea.Quit
+		}
+	case endMsg:
+		return p, tea.Quit
+	default:
+		p.m.Update(msg)
+	}
+	return p, nil
+}
+
+// Run writes the first frame, numbered 0, and then a frame for each message
+// in, until the search ends or in does.
+func Run(in io.Reader, out io.Writer, m *Model) error {
+	if err := m.WriteFrame(out, 0); err != nil {
+		return err
+	}
+	if _, _, done := m.Done(); done {
+		return nil
+	}
+	p := &program{m: m, out: out}
+	tp := tea.NewProgram(p,
+		tea.WithInput(nil),
+		tea.WithOutput(io.Discard),
+		tea.WithoutRenderer(),
+		tea.WithoutSignalHandler(),
+	)
+	go func() {
+		readMessages(in, tp.Send)
+		tp.Send(endMsg{})
+	}()
+	if _, err := tp.Run(); err != nil {
+		return err
+	}
+	return p.err
+}
+
+// readMessages sends the keys of each message, as bubbletea would from a
+// terminal, and then its number. A line that is not a message is skipped.
+func readMessages(in io.Reader, send func(tea.Msg)) {
+	sc := bufio.NewScanner(in)
+	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
+	var dec uv.EventDecoder
+	// The start of an escape sequence a message ended in, which the widget
+	// sent before its rest came, goes before the next message
+	var pending []byte
+	for sc.Scan() {
+		num, data, _ := strings.Cut(sc.Text(), " ")
+		n, err := strconv.Atoi(num)
+		if err != nil {
+			continue
+		}
+		b, err := hex.DecodeString(data)
+		if err != nil {
+			// Still a frame, so that the widget does not wait for one
+			send(seqMsg(n))
+			continue
+		}
+		buf := append(pending, b...)
+		pending = nil
+		if i := unfinished(buf); i >= 0 {
+			buf, pending = buf[:i], append([]byte(nil), buf[i:]...)
+		}
+		for len(buf) > 0 {
+			k, ev := dec.Decode(buf)
+			if k <= 0 {
+				break
+			}
+			if msg := translate(ev); msg != nil {
+				send(msg)
+			}
+			buf = buf[k:]
+		}
+		send(seqMsg(n))
+	}
+}
+
+// unfinished is where an escape sequence that buf ends in starts, when it
+// is a CSI or SS3 without its final byte, or -1. A lone ESC is the escape
+// key, finished.
+func unfinished(buf []byte) int {
+	i := bytes.LastIndexByte(buf, 0x1b)
+	if i < 0 || i == len(buf)-1 {
+		return -1
+	}
+	switch rest := buf[i+1:]; rest[0] {
+	case 'O':
+		if len(rest) == 1 {
+			return i
+		}
+	case '[':
+		// Parameters and intermediates are 0x20 to 0x3f; a final byte ends it
+		for _, c := range rest[1:] {
+			if c < 0x20 || c > 0x3f {
+				return -1
+			}
+		}
+		return i
+	}
+	return -1
+}
+
+// translate is the message bubbletea gives for an input event, for the ones
+// the search takes.
+func translate(ev uv.Event) tea.Msg {
+	switch ev := ev.(type) {
+	case uv.KeyPressEvent:
+		return tea.KeyPressMsg(ev)
+	case uv.PasteEvent:
+		return tea.PasteMsg(ev)
+	case uv.PasteStartEvent:
+		return tea.PasteStartMsg(ev)
+	case uv.PasteEndEvent:
+		return tea.PasteEndMsg(ev)
+	}
+	return nil
+}
