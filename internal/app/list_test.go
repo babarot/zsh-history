@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/babarot/zsh-history/internal/hash"
+
+	"github.com/babarot/zsh-history/internal/config"
 )
 
 // setup writes a HISTFILE and records, and points zhist at them.
@@ -26,6 +28,8 @@ func setup(t *testing.T, histfile, recs string) {
 		t.Fatal(err)
 	}
 	t.Setenv(EnvHistfile, path)
+	// Never the config of the one running the tests
+	t.Setenv(config.EnvConfig, filepath.Join(dir, "config.yaml"))
 	t.Setenv(EnvRepo, "")
 	t.Setenv("XDG_DATA_HOME", data)
 }

@@ -50,6 +50,14 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 			m := search.New(in, history.Global, o.query, o.columns, o.lines)
 			m.SetPlace(where)
 			m.SetGlobalDays(h.Timed())
+			// A config with errors still opens the search, with the default
+			// look where it is wrong, so that a typo never takes ^R away
+			if look, err := loadLook(); err != nil {
+				m.SetLook(look)
+				m.SetNotice("config: " + err.Error())
+			} else {
+				m.SetLook(look)
+			}
 			recPath, err := records.Path()
 			if err != nil {
 				return failed{err}

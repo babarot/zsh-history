@@ -1,8 +1,10 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/babarot/zsh-history/internal/config"
 	"github.com/babarot/zsh-history/internal/histfile"
 	"github.com/babarot/zsh-history/internal/records"
 )
@@ -140,7 +143,23 @@ func doctor() []check {
 		warn: true,
 		fix:  "the search colors with 24-bit colors; without them they come out wrong",
 	})
+	checks = append(checks, configCheck())
 	return checks
+}
+
+// configCheck checks the config file, which is fine when it is not there.
+func configCheck() check {
+	path, err := config.Path()
+	if err != nil {
+		return check{what: "the config file's place is known", fix: err.Error()}
+	}
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return check{what: "no config file at " + path + ": the defaults are used", ok: true}
+	}
+	if _, err := loadLook(); err != nil {
+		return check{what: "the config file " + path + " is valid", fix: strings.TrimPrefix(err.Error(), path+": ")}
+	}
+	return check{what: "the config file " + path + " is valid", ok: true}
 }
 
 // recordsCheck checks that the records and their lock file can be read and

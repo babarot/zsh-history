@@ -46,10 +46,10 @@ type Look struct {
 	// Match is how the characters a query matches show: background, color
 	// (orange and bold) or underline
 	Match string
-	// Meta is what the right column shows in dir and repo, and in global for
-	// a command with a record: none, time, or place (the directory and the
-	// time)
-	Meta string
+	// Columns is what the right column shows, in its order: place, where
+	// the command last ran (left out in dir, where it is here), and time,
+	// how long ago
+	Columns []string
 	// DayHeadings divides dir and repo into days, under a rule each
 	DayHeadings bool
 	// CursorRow paints the selected row's background, besides its bar
@@ -63,7 +63,7 @@ type Look struct {
 }
 
 // DefaultLook is the look without a config.
-var DefaultLook = Look{Syntax: "", Match: "background", Meta: "place", DayHeadings: true, CursorRow: true, Scopes: "name", Theme: "tokyonight"}
+var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Scopes: "name", Theme: "tokyonight"}
 
 // Theme is the colors of what is around the commands, which a config will
 // choose by name.
@@ -178,6 +178,9 @@ func (m *Model) title(w int) []seg {
 	left := append([]seg{{" ", style{}}, {"zhist", style{fg: m.th().Title, bold: true}}}, seg{fmt.Sprintf("  %d of %d", len(m.matches), len(m.all)), fg(m.th().Desc)})
 	if m.hidden > 0 {
 		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
+	}
+	if m.notice != "" {
+		left = append(left, seg{"  " + m.notice, fg(m.th().Failure)})
 	}
 	if m.failure != "" {
 		left = append(left, seg{"  " + m.failure, fg(m.th().Failure)})
@@ -441,16 +444,31 @@ func (m *Model) candidate(i, w int) []seg {
 		return len(right) == 0 || w-width(lead)-width(right)-3 >= minBody
 	}
 	var right []seg
-	if m.look.Meta != "none" {
+	if len(m.look.Columns) > 0 {
 		switch {
 		case c.Last != 0:
-			t := seg{fmt.Sprintf("%3s", ago(m.now().Unix()-c.Last)), on(fg(m.th().Desc))}
-			if m.look.Meta == "place" && m.scope != history.Dir && c.Where != "" {
-				p := shortPath(m.display(c.Where), min(26, w/3))
-				right = []seg{{p, on(fg(m.th().Desc))}, {"  ", on(style{})}, t}
+			var place, when []seg
+			for _, col := range m.look.Columns {
+				if len(right) > 0 {
+					right = append(right, seg{"  ", on(style{})})
+				}
+				switch col {
+				case "place":
+					if m.scope == history.Dir || c.Where == "" {
+						if len(right) > 0 {
+							right = right[:len(right)-1]
+						}
+						continue
+					}
+					place = []seg{{shortPath(m.display(c.Where), min(26, w/3)), on(fg(m.th().Desc))}}
+					right = append(right, place...)
+				case "time":
+					when = []seg{{fmt.Sprintf("%3s", ago(m.now().Unix()-c.Last)), on(fg(m.th().Desc))}}
+					right = append(right, when...)
+				}
 			}
-			if right == nil || !fits(right) {
-				right = []seg{t}
+			if !fits(right) {
+				right = when
 			}
 		case m.scope != history.Global:
 			right = []seg{{"—", on(fg(m.th().Dim))}}

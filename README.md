@@ -58,6 +58,23 @@ zhist needs zsh to save each command as it runs, which `setopt share_history`, `
 | `Esc`, `^G`, `^C` | give the line back as it was |
 | `^A` `^E` `^W` `^U` `^K` | edit the query |
 
+## Config
+
+`~/.config/zhist/config.yaml` (under `$XDG_CONFIG_HOME` when it is set, or the file `$ZHIST_CONFIG` names) sets how the search looks. Every key is optional; a change shows from the next `^R`.
+
+```yaml
+ui:
+  theme: tokyonight      # tokyonight, catppuccin, dracula, nord or gruvbox
+  syntax: ""             # whose syntax colors: "" for the theme's, another theme, or none
+  match: background      # how matched characters show: background, color or underline
+  columns: [place, time] # what the right column shows, in order; [] for nothing
+  day_headings: true     # divide the list into days
+  cursor_row: true       # paint the selected row
+  scopes: name           # show the scope's name, or all three scopes with tabs
+```
+
+A key or value zhist does not know is an error: the search still opens, with the default where the file is wrong, and says what is wrong in its title. `zhist doctor` checks the file.
+
 ## Commands
 
 ```sh
