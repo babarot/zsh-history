@@ -84,7 +84,7 @@ _zhist_apply() {
       # What this system's zsh cannot print it would show as <1f979> and
       # the like, wider than zhist counts; one character for one keeps the
       # h offsets right
-      (p) _zhist_unescape $rest; rows+=(${REPLY//[^[:print:]]/?}) ;;
+      (p) _zhist_unescape $rest; rows+=("${REPLY//[^[:print:]]/?}") ;;
       (h) hl+=("P${rest//$'\t'/ },memo=zhist") ;;
       (r) _zhist_unescape $rest; _zhist_result=$REPLY; end=r ;;
       (x) end=x ;;

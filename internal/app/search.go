@@ -48,6 +48,7 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 			}
 			in := func(scope history.Scope) []history.Command { return h.In(scope, where) }
 			m := search.New(in, history.Global, o.query, o.columns, o.lines)
+			m.SetPlace(where)
 			recPath, err := records.Path()
 			if err != nil {
 				return failed{err}

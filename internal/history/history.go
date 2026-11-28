@@ -68,6 +68,8 @@ type Command struct {
 	// Last is when it was last run in the place of the scope, or anywhere
 	// for Global, in Unix seconds; 0 when it has no such record
 	Last int64
+	// Where is the directory it was run in then
+	Where string
 	// lower is Text in lower case, made once rather than on each key
 	lower string
 }
@@ -134,7 +136,9 @@ func (h *History) In(scope Scope, where Where) []Command {
 		for _, r := range e.runs {
 			if scope == Global || scope == Dir && r.Dir == where.Dir || scope == Repo && where.Repo != "" && r.Repo == where.Repo {
 				c.InScope = true
-				c.Last = max(c.Last, r.Time)
+				if r.Time >= c.Last {
+					c.Last, c.Where = r.Time, r.Dir
+				}
 			}
 		}
 		switch {

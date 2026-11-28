@@ -1,0 +1,237 @@
+package search
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/babarot/zsh-history/internal/history"
+)
+
+func TestTokens(t *testing.T) {
+	for _, tt := range []struct {
+		in   string
+		want []string // text:kind, blanks left out
+	}{
+		{"git status", []string{"git:cmd", "status:arg"}},
+		{"git log --oneline -n 20", []string{"git:cmd", "log:arg", "--oneline:flag", "-n:flag", "20:num"}},
+		{`echo "a b" 'c' $HOME ${X}`, []string{"echo:cmd", `"a b":str`, "'c':str", "$HOME:var", "${X}:var"}},
+		{"ls | grep x && make", []string{"ls:cmd", "|:op", "grep:cmd", "x:arg", "&&:op", "make:cmd"}},
+		{"cat < in.txt > ./out", []string{"cat:cmd", "<:op", "in.txt:arg", ">:op", "./out:path"}},
+		{"echo $(date +%F)", []string{"echo:cmd", "$(:op", "date:cmd", "+%F:arg", "):op"}},
+		{"for f in *; do⏎  jq . $f⏎done", []string{"for:op", "f:plain", "in:op", "*:plain", ";:op", "do:op", "jq:cmd", ".:path", "$f:var", "done:op"}},
+		{"FOO=1 go test ~/x", []string{"FOO=1:plain", "go:cmd", "test:arg", "~/x:path"}},
+	} {
+		var got []string
+		for _, tk := range tokens(tt.in) {
+			if strings.TrimSpace(strings.ReplaceAll(tk.text, "⏎", "")) == "" {
+				continue
+			}
+			got = append(got, tk.text+":"+[]string{"plain", "cmd", "arg", "flag", "str", "var", "op", "path", "num"}[tk.kind])
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%q:\ngot  %q\nwant %q", tt.in, got, tt.want)
+		}
+		// The pieces put back together are the command
+		var b strings.Builder
+		for _, tk := range tokens(tt.in) {
+			b.WriteString(tk.text)
+		}
+		if b.String() != tt.in {
+			t.Errorf("%q came back as %q", tt.in, b.String())
+		}
+	}
+}
+
+// at is a model with its clock at a fixed time, for ages and days.
+var at = time.Date(2026, 11, 28, 15, 0, 0, 0, time.Local)
+
+func lookModel(t *testing.T, scope history.Scope, look Look, query string) *Model {
+	t.Helper()
+	ago := func(d time.Duration) int64 { return at.Add(-d).Unix() }
+	list := []history.Command{
+		{Text: "git status", InScope: true, Last: ago(2 * time.Minute), Where: "/home/u/src/acme/rocket"},
+		{Text: "go test ./...", InScope: true, Last: ago(3 * time.Hour), Where: "/home/u/src/acme/rocket/sub"},
+		{Text: "make lint", InScope: true, Last: ago(26 * time.Hour), Where: "/home/u/src/acme/rocket"},
+		{Text: "docker ps", InScope: true, Last: ago(20 * 24 * time.Hour), Where: "/tmp"},
+		{Text: "htop"},
+	}
+	m := New(Of(list), scope, query, 90, 30)
+	m.SetLook(look)
+	m.SetPlace(history.Where{Dir: "/home/u/src/acme/rocket", Repo: "github.com/acme/rocket"})
+	m.home = "/home/u"
+	m.now = func() time.Time { return at }
+	return m
+}
+
+func plain(row []seg) string {
+	var b strings.Builder
+	for _, s := range row {
+		b.WriteString(s.text)
+	}
+	return b.String()
+}
+
+func TestDayHeadings(t *testing.T) {
+	m := lookModel(t, history.Repo, DefaultLook, "")
+	var got []string
+	for _, r := range m.layout() {
+		if p := plain(r); strings.HasPrefix(p, "──") {
+			got = append(got, strings.Join(strings.Fields(strings.ReplaceAll(p, "─", "")), " "))
+		}
+	}
+	want := []string{"Today 2 commands", "Yesterday 1 command", "Sun, Nov 8 1 command", "No record 1 command"}
+	if !slices.Equal(got, want) {
+		t.Errorf("headings %q, want %q", got, want)
+	}
+	// Not in global, nor when turned off
+	for _, m := range []*Model{lookModel(t, history.Global, DefaultLook, ""), lookModel(t, history.Repo, Look{Meta: "place"}, "")} {
+		for _, r := range m.layout() {
+			if strings.HasPrefix(plain(r), "──") {
+				t.Errorf("a heading: %q", plain(r))
+			}
+		}
+	}
+}
+
+func TestRightColumn(t *testing.T) {
+	row := func(m *Model, text string) string {
+		for _, r := range m.layout() {
+			if p := plain(r); strings.Contains(p, text) {
+				return strings.Join(strings.Fields(p), " ")
+			}
+		}
+		return ""
+	}
+	repo := lookModel(t, history.Repo, DefaultLook, "")
+	for text, want := range map[string]string{
+		"git status": "▎ git status ~/src/acme/rocket 2m",
+		"go test":    "go test ./... ~/src/acme/rocket/sub 3h",
+		"htop":       "htop —",
+	} {
+		if got := row(repo, text); got != want {
+			t.Errorf("repo: %q, want %q", got, want)
+		}
+	}
+	// dir: the place is where one is, so only the time
+	if got := row(lookModel(t, history.Dir, DefaultLook, ""), "git status"); got != "▎ git status 2m" {
+		t.Errorf("dir: %q", got)
+	}
+	// time only, and none
+	if got := row(lookModel(t, history.Repo, Look{Meta: "time"}, ""), "go test"); got != "go test ./... 3h" {
+		t.Errorf("time: %q", got)
+	}
+	if got := row(lookModel(t, history.Repo, Look{Meta: "none"}, ""), "go test"); got != "go test ./..." {
+		t.Errorf("none: %q", got)
+	}
+}
+
+func TestLookChoices(t *testing.T) {
+	styleOf := func(m *Model, text string) []style {
+		var out []style
+		for _, r := range m.layout() {
+			for _, s := range r {
+				if s.text == text {
+					out = append(out, s.st)
+				}
+			}
+		}
+		return out
+	}
+	for _, tt := range []struct {
+		match string
+		want  style
+	}{
+		{"background", style{fg: lkMatchBg.fg, bg: lkMatchBg.bg}},
+		{"color", style{fg: lkMatchColor.fg, bold: true}},
+	} {
+		m := lookModel(t, history.Global, Look{Match: tt.match, Syntax: "none"}, "lint")
+		m.sel = 1 // off the row with the match, whose background differs
+		if got := styleOf(m, "lint"); len(got) == 0 || got[0] != tt.want {
+			t.Errorf("%s: %+v, want %+v", tt.match, got, tt.want)
+		}
+	}
+	m := lookModel(t, history.Global, Look{Match: "underline", Syntax: "tokyonight"}, "lint")
+	m.sel = 1
+	if got := styleOf(m, "lint"); len(got) == 0 || !got[0].underline || got[0].fg != syntaxes["tokyonight"][kArg] {
+		t.Errorf("underline: %+v", got)
+	}
+	// The syntax colors the command
+	if got := styleOf(lookModel(t, history.Global, DefaultLook, ""), "make"); len(got) == 0 || got[0].fg != syntaxes["tokyonight"][kCommand] {
+		t.Errorf("syntax: %+v", got)
+	}
+	// The selected row's background, or only its bar
+	bgOf := func(m *Model) string {
+		for _, r := range m.layout() {
+			if strings.HasPrefix(plain(r), "▎") {
+				return r[len(r)-1].st.bg
+			}
+		}
+		return "none"
+	}
+	if bg := bgOf(lookModel(t, history.Global, DefaultLook, "")); bg != lkCursorRow {
+		t.Errorf("cursor row background %q", bg)
+	}
+	if bg := bgOf(lookModel(t, history.Global, Look{Meta: "place"}, "")); bg != "" {
+		t.Errorf("bar only, background %q", bg)
+	}
+	// The scopes: the name, or all three
+	if title := plain(lookModel(t, history.Dir, Look{Scopes: "tabs"}, "").layout()[0]); !strings.HasSuffix(title, "global  dir  repo") || !strings.Contains(title, "~/src/acme/rocket") {
+		t.Errorf("tabs: %q", title)
+	}
+}
+
+// TestRowsFit draws every look at a few widths and checks that no row is
+// wider than the screen less two columns.
+func TestRowsFit(t *testing.T) {
+	looks := []Look{DefaultLook}
+	for _, sy := range []string{"tokyonight", "pastel", "none"} {
+		for _, me := range []string{"none", "time", "place"} {
+			for _, sc := range []string{"name", "tabs"} {
+				looks = append(looks, Look{Syntax: sy, Match: "color", Meta: me, Scopes: sc, DayHeadings: true, CursorRow: true})
+			}
+		}
+	}
+	for _, l := range looks {
+		for _, scope := range history.Scopes {
+			for _, w := range []int{30, 60, 120} {
+				m := lookModel(t, scope, l, "t")
+				m.width = w
+				for _, r := range m.layout() {
+					n := 0
+					for _, c := range plain(r) {
+						n += ansi.StringWidth(string(c))
+					}
+					if n > w-2 {
+						t.Errorf("%+v %v width %d: row %q is %d columns", l, scope, w, plain(r), n)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestKeepsSelectedInView(t *testing.T) {
+	var list []history.Command
+	for i := range 40 {
+		list = append(list, history.Command{Text: fmt.Sprintf("cmd %02d", i), InScope: true, Last: at.Add(-time.Duration(i) * 20 * time.Hour).Unix()})
+	}
+	m := New(Of(list), history.Dir, "", 80, 12)
+	m.now = func() time.Time { return at }
+	for i := range 40 {
+		m.sel = i
+		found := false
+		for _, r := range m.layout() {
+			if strings.HasPrefix(plain(r), "▎") && strings.Contains(plain(r), fmt.Sprintf("cmd %02d", i)) {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("cmd %02d selected but not shown", i)
+		}
+	}
+}

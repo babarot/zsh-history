@@ -68,8 +68,8 @@ func TestIn(t *testing.T) {
 func TestInMarksAndTimes(t *testing.T) {
 	got := New(commands, rec).In(Dir, Where{Dir: "/src/a"})
 	want := []Command{
-		{Text: "go test ./...", Hash: hash.Sum("go test ./..."), InScope: true, Last: 15, lower: "go test ./..."},
-		{Text: "git status", Hash: hash.Sum("git status"), InScope: true, Last: 10, lower: "git status"},
+		{Text: "go test ./...", Hash: hash.Sum("go test ./..."), InScope: true, Last: 15, Where: "/src/a", lower: "go test ./..."},
+		{Text: "git status", Hash: hash.Sum("git status"), InScope: true, Last: 10, Where: "/src/a", lower: "git status"},
 		{Text: "ls", Hash: hash.Sum("ls"), lower: "ls"},
 	}
 	if !slices.Equal(got, want) {

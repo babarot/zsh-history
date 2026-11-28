@@ -5,8 +5,10 @@
 package search
 
 import (
+	"os"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -26,13 +28,20 @@ type Model struct {
 	hide    func(history.Command) error
 	hidden  int
 	failure string
+	// look is how it looks, place where the shell is, home the user's home
+	// for writing ~, now the time to say ages by
+	look  Look
+	place history.Where
+	home  string
+	now   func() time.Time
+	// view is the first row of the list shown, its headings counted
+	view    int
 	all     []history.Command
 	scope   history.Scope
 	query   []rune
 	pos     int
 	matches []history.Command
 	sel     int
-	top     int
 	width   int
 	rows    int
 	pasting bool
@@ -51,7 +60,8 @@ type Model struct {
 // size. in gives the candidates of each scope, newest first, as
 // history.History.In does; Tab goes through the scopes.
 func New(in func(history.Scope) []history.Command, scope history.Scope, query string, columns, lines int) *Model {
-	m := &Model{in: in, scope: scope, all: in(scope), query: []rune(query), width: columns}
+	m := &Model{in: in, scope: scope, all: in(scope), query: []rune(query), width: columns, look: DefaultLook, now: time.Now}
+	m.home, _ = os.UserHomeDir()
 	m.pos = len(m.query)
 	m.stale = true
 	// The prompt line, the title and the help take three rows, and one is
@@ -63,6 +73,28 @@ func New(in func(history.Scope) []history.Command, scope history.Scope, query st
 	m.match()
 	return m
 }
+
+// SetLook sets how the search looks. A field left empty keeps the default.
+func (m *Model) SetLook(l Look) {
+	d := DefaultLook
+	if _, ok := syntaxes[l.Syntax]; ok {
+		d.Syntax = l.Syntax
+	}
+	if l.Match == "color" || l.Match == "underline" || l.Match == "background" {
+		d.Match = l.Match
+	}
+	if l.Meta == "none" || l.Meta == "time" || l.Meta == "place" {
+		d.Meta = l.Meta
+	}
+	if l.Scopes == "name" || l.Scopes == "tabs" {
+		d.Scopes = l.Scopes
+	}
+	d.DayHeadings, d.CursorRow = l.DayHeadings, l.CursorRow
+	m.look = d
+}
+
+// SetPlace says where the shell is, which the title shows for dir and repo.
+func (m *Model) SetPlace(where history.Where) { m.place = where }
 
 // OnHide makes ctrl+d hide the selected command with hide, which records it
 // and leaves it out of what in gives from then on; hidden is how many are
@@ -94,7 +126,7 @@ func (m *Model) match() {
 	}
 	m.stale = false
 	m.matches = history.Match(m.all, string(m.query))
-	m.sel, m.top = 0, 0
+	m.sel, m.view = 0, 0
 }
 
 // Update applies a key or a paste.
@@ -111,12 +143,6 @@ func (m *Model) Update(msg tea.Msg) {
 		m.insert(msg.Content)
 	case tea.KeyPressMsg:
 		m.key(msg)
-	}
-	if m.sel < m.top {
-		m.top = m.sel
-	}
-	if m.sel >= m.top+m.rows {
-		m.top = m.sel - m.rows + 1
 	}
 }
 

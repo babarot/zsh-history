@@ -146,18 +146,18 @@ func TestWidget(t *testing.T) {
 		want  string
 	}{
 		// The newest first
-		{"accept the first", []keys{{"\x12", "History"}, {"\r\r", "<A 2> "}}, "日本語-2\n"},
-		{"narrow and accept", []keys{{"\x12", "History"}, {"other\r\r", "<A 2> "}}, "other-42\n"},
-		{"move down", []keys{{"\x12", "History"}, {"got\x1b[B\r\r", "<A 2> "}}, "got-41\n"},
-		{"ctrl+n and ctrl+p", []keys{{"\x12", "History"}, {"\x0e\x0e\x10\r\r", "<A 2> "}}, "other-42\n"},
+		{"accept the first", []keys{{"\x12", "scope: global"}, {"\r\r", "<A 2> "}}, "日本語-2\n"},
+		{"narrow and accept", []keys{{"\x12", "scope: global"}, {"other\r\r", "<A 2> "}}, "other-42\n"},
+		{"move down", []keys{{"\x12", "scope: global"}, {"got\x1b[B\r\r", "<A 2> "}}, "got-41\n"},
+		{"ctrl+n and ctrl+p", []keys{{"\x12", "scope: global"}, {"\x0e\x0e\x10\r\r", "<A 2> "}}, "other-42\n"},
 		// Typed before the first frame, all in one write
 		{"typed at once", []keys{{"\x12got 41\r\r", "<A 2> "}}, "got-41\n"},
-		{"starts from the line", []keys{{"print oth", "oth"}, {"\x12", "History"}, {"\r\r", "<A 2> "}}, "other-42\n"},
-		{"escape gives the line back", []keys{{"print kept-3 >>$EXP/ran", "kept"}, {"\x12", "History"}, {"got\x1b", "sleep 0.3"}, {"\r", "<A 2> "}}, "kept-3\n"},
-		{"ctrl+g gives the line back", []keys{{"print kept-4 >>$EXP/ran", "kept"}, {"\x12", "History"}, {"\x07\r", "<A 2> "}}, "kept-4\n"},
+		{"starts from the line", []keys{{"print oth", "oth"}, {"\x12", "scope: global"}, {"\r\r", "<A 2> "}}, "other-42\n"},
+		{"escape gives the line back", []keys{{"print kept-3 >>$EXP/ran", "kept"}, {"\x12", "scope: global"}, {"got\x1b", "sleep 0.3"}, {"\r", "<A 2> "}}, "kept-3\n"},
+		{"ctrl+g gives the line back", []keys{{"print kept-4 >>$EXP/ran", "kept"}, {"\x12", "scope: global"}, {"\x07\r", "<A 2> "}}, "kept-4\n"},
 		// Keys after Enter are ZLE's: they edit the accepted line
-		{"typed after accept", []keys{{"\x12", "History"}, {"\r; print tail >>$EXP/ran\r", "<A 2> "}}, "日本語-2\ntail\n"},
-		{"paste", []keys{{"\x12", "History"}, {"\x1b[200~oth\x1b[201~\r\r", "<A 2> "}}, "other-42\n"},
+		{"typed after accept", []keys{{"\x12", "scope: global"}, {"\r; print tail >>$EXP/ran\r", "<A 2> "}}, "日本語-2\ntail\n"},
+		{"paste", []keys{{"\x12", "scope: global"}, {"\x1b[200~oth\x1b[201~\r\r", "<A 2> "}}, "other-42\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if ran := typeKeys(t, bin, widgetHistory, tt.steps); ran != tt.want {
@@ -173,7 +173,7 @@ func TestWidgetInterrupt(t *testing.T) {
 	bin := zhistBinary(t)
 	screen := typeKeys(t, bin, widgetHistory, []keys{
 		{"print kept-5 >>$EXP/ran", "kept"},
-		{"\x12", "History"},
+		{"\x12", "scope: global"},
 		{"got", "got"},
 		// ZLE redraws only what changed, so nothing to wait for
 		{"\x03", "sleep 0.5"},
@@ -255,7 +255,7 @@ func TestWidgetShellKilled(t *testing.T) {
 	// The query is the line, which names this run
 	typeKeys(t, bin, widgetHistory, []keys{
 		{"print " + mark, mark},
-		{"\x12", "History"},
+		{"\x12", "scope: global"},
 		{"", "kill"},
 	})
 	// It ran, to begin with
@@ -288,7 +288,7 @@ func TestWidgetRemovesStalePipes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	typeKeys(t, bin, widgetHistory, []keys{{"\x12", "History"}, {"\x1b", "sleep 0.3"}})
+	typeKeys(t, bin, widgetHistory, []keys{{"\x12", "scope: global"}, {"\x1b", "sleep 0.3"}})
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Errorf("%s is left: %v", stale, err)
 	}
@@ -326,7 +326,7 @@ func TestWidgetCancelKeepsCursor(t *testing.T) {
 	for _, cancel := range []string{"\x1b", "\x07"} {
 		ran := typeKeys(t, bin, widgetHistory, []keys{
 			{" >>$EXP/ran", "ran"},
-			{"\x01\x12", "History"},
+			{"\x01\x12", "scope: global"},
 			{cancel, "sleep 0.3"},
 			{"print kept-9\r", "<A 2> "},
 		})
@@ -343,7 +343,7 @@ func TestWidgetCancelKeepsCursor(t *testing.T) {
 func TestWidgetLargePaste(t *testing.T) {
 	bin := zhistBinary(t)
 	paste := []rune("\x1b[200~" + strings.Repeat("あいう", 1000) + "\x1b[201~")
-	steps := []keys{{"\x12", "History"}}
+	steps := []keys{{"\x12", "scope: global"}}
 	for i := 0; i < len(paste); i += 300 {
 		steps = append(steps, keys{string(paste[i:min(i+300, len(paste))]), "sleep 0.02"})
 	}
@@ -360,7 +360,7 @@ func TestWidgetLargePaste(t *testing.T) {
 func TestWidgetSlowPaste(t *testing.T) {
 	bin := zhistBinary(t)
 	ran := typeKeys(t, bin, widgetHistory, []keys{
-		{"\x12", "History"},
+		{"\x12", "scope: global"},
 		{"\x1b[200~print got", "sleep 0.4"},
 		{"-42 >>$EXP/ran\n\n\x1b[201~", "sleep 0.4"},
 		{"\x1b", "sleep 0.3"},
@@ -377,7 +377,7 @@ func TestWidgetSplitPasteEnd(t *testing.T) {
 	bin := zhistBinary(t)
 	for _, split := range [][2]string{{"\x1b[200~oth\x1b[20", "1~"}, {"\x1b[200~oth\x1b", "[201~"}} {
 		ran := typeKeys(t, bin, widgetHistory, []keys{
-			{"\x12", "History"},
+			{"\x12", "scope: global"},
 			{split[0], "sleep 0.3"},
 			{split[1] + "\r; print tail >>$EXP/ran\r", "<A 2> "},
 		})
