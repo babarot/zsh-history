@@ -18,6 +18,14 @@ type failed struct{ error }
 
 func (f failed) Unwrap() error { return f.error }
 
+// exitCode is what a command returns once it has said why it failed, so
+// that Run exits with it and prints nothing more.
+type exitCode int
+
+func (c exitCode) Error() string { return fmt.Sprintf("exit status %d", int(c)) }
+
+func exitWith(code int) error { return exitCode(code) }
+
 // Run runs zhist with args (without the program name) and returns the exit
 // code: 1 when a command failed, 2 when it was called wrongly.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -26,6 +34,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cmd, err := root.ExecuteC()
 	if err == nil {
 		return 0
+	}
+	if code, ok := errors.AsType[exitCode](err); ok {
+		return int(code)
 	}
 	fmt.Fprintf(stderr, "zhist: %v\n", err)
 	if _, ok := errors.AsType[failed](err); ok {
@@ -54,7 +65,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.Flags().BoolP("version", "v", false, "print the version and revision")
 
-	root.AddCommand(newVersionCommand(stdout), newInitCommand(stdout), newListCommand(stdout), newGCCommand(stdout), newSearchCommand(stdin, stdout))
+	root.AddCommand(newVersionCommand(stdout), newInitCommand(stdout), newListCommand(stdout), newGCCommand(stdout), newDoctorCommand(stdout), newSearchCommand(stdin, stdout))
 	return root
 }
 

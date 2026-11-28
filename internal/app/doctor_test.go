@@ -1,0 +1,100 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func doctorEnv(t *testing.T, setopts, hooks, colorterm string) {
+	t.Helper()
+	setup(t, "ls\n", "v\t1\n")
+	t.Setenv(EnvSetopts, setopts)
+	t.Setenv(EnvHooks, hooks)
+	t.Setenv(EnvSavehist, "1000")
+	t.Setenv("COLORTERM", colorterm)
+}
+
+func TestDoctor(t *testing.T) {
+	t.Run("all well", func(t *testing.T) {
+		doctorEnv(t, "share_history hist_save_by_copy", "record search", "truecolor")
+		stdout, _, code := zhist(t, "doctor")
+		if code != 0 || strings.Contains("\n"+stdout, "\nfail") || strings.Contains("\n"+stdout, "\nwarn") {
+			t.Errorf("exit %d:\n%s", code, stdout)
+		}
+	})
+	t.Run("warnings only", func(t *testing.T) {
+		doctorEnv(t, "inc_append_history", "record", "")
+		stdout, _, code := zhist(t, "doctor")
+		if code != 0 || strings.Count("\n"+stdout, "\nwarn") != 3 || strings.Contains("\n"+stdout, "\nfail") {
+			t.Errorf("exit %d:\n%s", code, stdout)
+		}
+	})
+	for _, tt := range []struct {
+		name, setopts, hooks, want string
+		before                     func(t *testing.T)
+	}{
+		{"not saved as run", "hist_save_by_copy", "record search", "setopt share_history", nil},
+		{"no record hook", "share_history hist_save_by_copy", "search", "--no-record", nil},
+		{"records readable by others", "share_history hist_save_by_copy", "record search", "chmod 600", func(t *testing.T) {
+			path := filepath.Join(os.Getenv("XDG_DATA_HOME"), "zhist", "records.tsv")
+			if err := os.Chmod(path, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"SAVEHIST 0", "share_history hist_save_by_copy", "record search", "SAVEHIST=", func(t *testing.T) {
+			t.Setenv(EnvSavehist, "0")
+		}},
+		{"records not readable", "share_history hist_save_by_copy", "record search", "chmod 600", func(t *testing.T) {
+			path := filepath.Join(os.Getenv("XDG_DATA_HOME"), "zhist", "records.tsv")
+			if err := os.Chmod(path, 0o200); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"lock file not writable", "share_history hist_save_by_copy", "record search", "records.lock", func(t *testing.T) {
+			lock := filepath.Join(os.Getenv("XDG_DATA_HOME"), "zhist", "records.lock")
+			if err := os.WriteFile(lock, nil, 0o400); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"lock file cannot be made", "share_history hist_save_by_copy", "record search", "lock file cannot be made", func(t *testing.T) {
+			dir := filepath.Join(os.Getenv("XDG_DATA_HOME"), "zhist")
+			if err := os.Chmod(dir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		}},
+		{"HISTFILE unreadable", "share_history hist_save_by_copy", "record search", "no such file", func(t *testing.T) {
+			t.Setenv(EnvHistfile, filepath.Join(t.TempDir(), "nope"))
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			doctorEnv(t, tt.setopts, tt.hooks, "truecolor")
+			if tt.before != nil {
+				tt.before(t)
+			}
+			stdout, stderr, code := zhist(t, "doctor")
+			if code != 1 || stderr != "" || !strings.Contains("\n"+stdout, "\nfail") || !strings.Contains(stdout, tt.want) {
+				t.Errorf("exit %d, stderr %q:\n%s", code, stderr, stdout)
+			}
+		})
+	}
+	t.Run("not through the shell function", func(t *testing.T) {
+		doctorEnv(t, "", "", "")
+		os.Unsetenv(EnvHistfile)
+		stdout, _, code := zhist(t, "doctor")
+		if code != 1 || !strings.Contains(stdout, "eval \"$(zhist init zsh)\"") || strings.Count(stdout, "\n") > 2 {
+			t.Errorf("exit %d:\n%s", code, stdout)
+		}
+	})
+	t.Run("no records yet", func(t *testing.T) {
+		doctorEnv(t, "share_history hist_save_by_copy", "record search", "truecolor")
+		data := filepath.Join(t.TempDir(), "fresh")
+		t.Setenv("XDG_DATA_HOME", data)
+		stdout, _, code := zhist(t, "doctor")
+		if code != 0 || !strings.Contains(stdout, "can be made (none yet)") {
+			t.Errorf("exit %d:\n%s", code, stdout)
+		}
+	})
+}

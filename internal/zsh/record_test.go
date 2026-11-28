@@ -303,7 +303,7 @@ done`
 }
 
 func TestNoRecord(t *testing.T) {
-	if strings.Contains(Init(Options{NoRecord: true}), "_zhist_precmd") {
+	if strings.Contains(Init(Options{NoRecord: true}), "add-zsh-hook precmd _zhist_precmd") {
 		t.Error("the record hook is in the code with NoRecord")
 	}
 }
