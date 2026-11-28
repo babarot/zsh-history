@@ -12,7 +12,7 @@ The packages are layered: a package imports only from lower layers, and only the
 | 1 | `internal/zsh` | The zsh code zhist init zsh prints | `internal/hash` | - |
 | 1 | `internal/history` | The commands of $HISTFILE with their records, narrowed to a scope and a query | `internal/hash`, `internal/records` | - |
 | 2 | `internal/search` | The search the zsh widget shows: its state, and the frames that tell ZLE what to show | `internal/history`, `internal/records` | `charm.land/bubbletea/v2`, `github.com/charmbracelet/ultraviolet`, `github.com/charmbracelet/x/ansi`, `golang.org/x/text` |
-| 3 | `internal/app` | Putting it together: commands and flags, and what each command runs with | `internal/histfile`, `internal/history`, `internal/records`, `internal/search`, `internal/version`, `internal/zsh` | `github.com/spf13/cobra` |
+| 3 | `internal/app` | Putting it together: commands and flags, and what each command runs with | `internal/hash`, `internal/histfile`, `internal/history`, `internal/records`, `internal/search`, `internal/version`, `internal/zsh` | `github.com/spf13/cobra` |
 | 4 | `main` | Calls app.Run | `internal/app` | - |
 
 Packages only some may use:
@@ -22,5 +22,5 @@ Packages only some may use:
 | `net` | no package yet |
 | `net/http` | no package yet |
 | `os/exec` | no package yet |
-| `syscall` | `internal/records` |
+| `syscall` | `internal/histfile`, `internal/records` |
 <!-- layers:end -->

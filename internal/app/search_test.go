@@ -3,8 +3,12 @@ package app
 import (
 	"bytes"
 	"encoding/hex"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSearch(t *testing.T) {
@@ -73,5 +77,126 @@ func TestSearchHide(t *testing.T) {
 	stdout, _, code := zhist(t, "list")
 	if code != 0 || strings.Contains(stdout, "go test") || !strings.Contains(stdout, "git status") {
 		t.Errorf("list after hiding the newest: exit %d, %q", code, stdout)
+	}
+}
+
+func TestGC(t *testing.T) {
+	setup(t, "git status\nls\n", "v\t1\n"+c(1, "git status", "/a", "")+c(2, "git status", "/b", "")+c(3, "gone", "/a", "")+"junk\n")
+	stdout, stderr, code := zhist(t, "gc")
+	if code != 0 || !strings.Contains(stdout, "kept 2 runs and 0 hidden; dropped 1 records and 1 lines") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	t.Run("most would go", func(t *testing.T) {
+		setup(t, "ls\n", "v\t1\n"+c(1, "git status", "/a", "")+c(2, "make", "/a", ""))
+		if _, stderr, code := zhist(t, "gc"); code != 1 || !strings.Contains(stderr, "--force") {
+			t.Errorf("exit %d, stderr %q", code, stderr)
+		}
+		if stdout, _, code := zhist(t, "gc", "--force"); code != 0 || !strings.Contains(stdout, "kept 0 runs") {
+			t.Errorf("forced: exit %d, %q", code, stdout)
+		}
+	})
+	t.Run("empty HISTFILE", func(t *testing.T) {
+		setup(t, "", "v\t1\n"+c(1, "git status", "/a", ""))
+		if _, stderr, code := zhist(t, "gc"); code != 1 || !strings.Contains(stderr, "nothing cleaned") {
+			t.Errorf("exit %d, stderr %q", code, stderr)
+		}
+	})
+	t.Run("no HISTFILE", func(t *testing.T) {
+		setup(t, "ls\n", "")
+		t.Setenv(EnvHistfile, "")
+		if _, _, code := zhist(t, "gc"); code != 1 {
+			t.Errorf("exit %d", code)
+		}
+	})
+	t.Run("no records", func(t *testing.T) {
+		setup(t, "ls\n", "")
+		data := os.Getenv("XDG_DATA_HOME")
+		if err := os.Remove(filepath.Join(data, "zhist", "records.tsv")); err != nil {
+			t.Fatal(err)
+		}
+		if stdout, _, code := zhist(t, "gc"); code != 0 || stdout != "no records yet\n" {
+			t.Errorf("exit %d, %q", code, stdout)
+		}
+	})
+}
+
+// TestGCHoldsTheLockBriefly runs gc right after $HISTFILE was written, as
+// typing zhist gc does: it waits for the file to be quiet before it takes
+// the records' lock, so a shell appending meanwhile, which waits 0.2 s as
+// the hook does, still gets the lock.
+func TestGCHoldsTheLockBriefly(t *testing.T) {
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		if os.Getenv("ZHIST_TEST_ZSH") != "" {
+			t.Fatal("ZHIST_TEST_ZSH is set but zsh is not found")
+		}
+		t.Skip("zsh is not found")
+	}
+	setup(t, "git status\nls\n", "v\t1\n"+c(1, "git status", "/a", "")+c(2, "gone", "/a", "")+c(3, "ls", "/a", ""))
+	lock := filepath.Join(os.Getenv("XDG_DATA_HOME"), "zhist", "records.lock")
+	// As the hook leaves it after its first record
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 1)
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		out, _ := exec.Command(zsh, "-f", "-c", "zmodload zsh/system; zsystem flock -r -t 0.2 -f fd "+lock+" && print took || print timed-out").CombinedOutput()
+		got <- strings.TrimSpace(string(out))
+	}()
+	// The shell's save of the line just now
+	now := time.Now()
+	if err := os.Chtimes(os.Getenv(EnvHistfile), now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := zhist(t, "gc"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if r := <-got; r != "took" {
+		t.Errorf("a shell appending during gc: %s", r)
+	}
+}
+
+// TestGCWaitsForHistfileLockOutside holds zsh's lock on $HISTFILE, as a
+// shell writing it does, while gc runs: gc waits for it holding no lock of
+// its own, so a shell appending meanwhile gets the records' lock.
+func TestGCWaitsForHistfileLockOutside(t *testing.T) {
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		if os.Getenv("ZHIST_TEST_ZSH") != "" {
+			t.Fatal("ZHIST_TEST_ZSH is set but zsh is not found")
+		}
+		t.Skip("zsh is not found")
+	}
+	setup(t, "git status\nls\n", "v\t1\n"+c(1, "git status", "/a", "")+c(2, "gone", "/a", "")+c(3, "ls", "/a", ""))
+	hist := os.Getenv(EnvHistfile)
+	old := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(hist, old, old); err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(os.Getenv("XDG_DATA_HOME"), "zhist", "records.lock")
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A shell writing $HISTFILE for 0.8 s
+	if err := os.WriteFile(hist+".LOCK", []byte("1 host\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(800 * time.Millisecond)
+		os.Remove(hist + ".LOCK")
+	}()
+	got := make(chan string, 1)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		out, _ := exec.Command(zsh, "-f", "-c", "zmodload zsh/system; zsystem flock -r -t 0.2 -f fd "+lock+" && print took || print timed-out").CombinedOutput()
+		got <- strings.TrimSpace(string(out))
+	}()
+	stdout, stderr, code := zhist(t, "gc")
+	if code != 0 || !strings.Contains(stdout, "dropped 1 records") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if r := <-got; r != "took" {
+		t.Errorf("a shell appending while gc waited for $HISTFILE: %s", r)
 	}
 }
