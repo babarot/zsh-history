@@ -1,0 +1,20 @@
+# Architecture
+
+The packages are layered: a package imports only from lower layers, and only the outside modules listed for it. `arch_test.go` checks every import against this table. To change it, edit the table there and run `go test -run TestArchitectureDoc -update`.
+
+<!-- layers:start -->
+| Layer | Package | Does | May import | Outside modules |
+|---|---|---|---|---|
+| 0 | `internal/version` | The release version, which tagpr updates | - | - |
+| 1 | `internal/app` | Putting it together: commands and flags, and what each command runs with | `internal/version` | `github.com/spf13/cobra` |
+| 2 | `main` | Calls app.Run | `internal/app` | - |
+
+Packages only some may use:
+
+| Package | Only in |
+|---|---|
+| `net` | no package yet |
+| `net/http` | no package yet |
+| `os/exec` | no package yet |
+| `syscall` | no package yet |
+<!-- layers:end -->
