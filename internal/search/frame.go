@@ -22,6 +22,7 @@ import (
 //	r <command>              accepted: the last frame
 //	x                        canceled: the last frame
 func (m *Model) WriteFrame(w io.Writer, n int) error {
+	m.match()
 	b := bufio.NewWriter(w)
 	fmt.Fprintf(b, "s\t%d\n", n)
 	switch {

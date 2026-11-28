@@ -341,6 +341,12 @@ func TestSplitEscape(t *testing.T) {
 			t.Errorf("%q: rows %q", parts, last.rows[1:3])
 		}
 	}
+	// The end of a paste split right after its ESC still ends the paste,
+	// and the Enter after it accepts
+	f := run(t, New(commands, history.Global, "", 80, 30), "\x1b[200~make\x1b", "[201~\r")
+	if last := f[len(f)-1]; last.end != "r" || last.result != "make test" {
+		t.Errorf("split paste end: %+v", last)
+	}
 	// A lone ESC still cancels at once
 	if f := run(t, New(commands, history.Global, "", 80, 30), "\x1b", "never read"); f[1].end != "x" {
 		t.Errorf("frames %+v", f)
@@ -366,6 +372,22 @@ func TestPrintable(t *testing.T) {
 	} {
 		if got := printable(in); got != want {
 			t.Errorf("printable(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// BenchmarkPaste pastes 1000 characters into a search over 100k commands,
+// as one message.
+func BenchmarkPaste(b *testing.B) {
+	all := make([]history.Command, 100000)
+	for i := range all {
+		all[i] = history.Command{Text: fmt.Sprintf("kubectl get pods -n namespace-%d -o wide", i)}
+	}
+	paste := "1 " + hex.EncodeToString([]byte("\x1b[200~"+strings.Repeat("x", 1000)+"\x1b[201~")) + "\n"
+	for b.Loop() {
+		var out strings.Builder
+		if err := Run(strings.NewReader(paste), &out, New(all, history.Global, "", 80, 30)); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

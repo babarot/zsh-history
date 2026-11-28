@@ -1,0 +1,226 @@
+# The search widget. ZLE draws everything: the widget reads the keys, sends
+# each read to zhist search --zle as one numbered line, and applies the
+# frame zhist answers with the same number to BUFFER, CURSOR, POSTDISPLAY
+# and region_highlight. A frame with an older number is skipped, so keys
+# typed faster than the frames come never leave the screen behind.
+#
+# zhist is joined by two named pipes, not a coproc, which the shell has
+# only one of and which would close the user's own.
+zmodload zsh/system zsh/datetime
+zmodload -F zsh/files b:zf_mkdir b:zf_rm b:zf_rmdir
+
+# _zhist_hex sets REPLY to the bytes of $1 in hex.
+_zhist_hex() {
+  emulate -L zsh
+  setopt no_multibyte
+  local c h
+  REPLY=
+  for c in "${(@s::)1}"; do
+    [[ -n $c ]] || continue
+    printf -v h '%02x' "'$c"
+    REPLY+=$h
+  done
+}
+
+# _zhist_unescape sets REPLY to $1 with \\, \t and \n undone, as
+# records.Unescape in Go. A value holds no NUL, which stands for a
+# backslash meanwhile.
+_zhist_unescape() {
+  REPLY=${1//\\\\/$'\0'}
+  REPLY=${REPLY//\\t/$'\t'}
+  REPLY=${REPLY//\\n/$'\n'}
+  REPLY=${REPLY//$'\0'/\\}
+}
+
+# _zhist_readline sets REPLY to the next line from fd $1, without its
+# newline, by the time EPOCHREALTIME reaches $2. It returns 1 at the end of
+# the input or at that time, or when ^C was pressed. read -t would limit
+# only the wait for the first byte, so a zhist that stopped mid-line would
+# keep the shell waiting; sysread waits for what comes, up to the time.
+typeset -g _zhist_rbuf=
+_zhist_readline() {
+  local fd=$1 chunk
+  local -F left
+  while [[ $_zhist_rbuf != *$'\n'* ]]; do
+    (( left = $2 - EPOCHREALTIME ))
+    (( left > 0 && ! interrupted )) || return 1
+    sysread -t $(( left < 0.2 ? left : 0.2 )) -i $fd -s 65536 chunk
+    case $? in
+      (0) _zhist_rbuf+=$chunk ;;
+      (4)
+        # Nothing came. A zhist that has exited answers no more, so no need
+        # to wait it out; the pipe stays open for writing here, so its end
+        # never shows. What it wrote before it exited is read first
+        if ! kill -0 $pid 2>/dev/null; then
+          sysread -t 0 -i $fd -s 65536 chunk && { _zhist_rbuf+=$chunk; continue }
+          return 1
+        fi
+        ;;
+      (*) return 1 ;;
+    esac
+  done
+  REPLY=${_zhist_rbuf%%$'\n'*}
+  _zhist_rbuf=${_zhist_rbuf#*$'\n'}
+  return 0
+}
+
+# _zhist_apply reads frames from fd $2 until the one numbered $1, for at
+# most 2 seconds, and applies it. It returns 1 when that frame ends the
+# search, setting _zhist_result for one accepted, and 2 when no frame
+# comes in time or ^C was pressed.
+_zhist_apply() {
+  local want=$1 fd=$2 line kind rest REPLY
+  local -a rows hl
+  local q= c=0 seen=0 end=
+  local -F deadline=$(( EPOCHREALTIME + 2 ))
+  while _zhist_readline $fd $deadline; do
+    line=$REPLY
+    kind=${line%%$'\t'*}
+    rest=${line#*$'\t'}
+    case $kind in
+      (s) (( seen = rest == want )); rows=(); hl=(); q= c=0 end= ;;
+      (q) _zhist_unescape $rest; q=$REPLY ;;
+      (c) c=$rest ;;
+      # What this system's zsh cannot print it would show as <1f979> and
+      # the like, wider than zhist counts; one character for one keeps the
+      # h offsets right
+      (p) _zhist_unescape $rest; rows+=(${REPLY//[^[:print:]]/?}) ;;
+      (h) hl+=("P${rest//$'\t'/ },memo=zhist") ;;
+      (r) _zhist_unescape $rest; _zhist_result=$REPLY; end=r ;;
+      (x) end=x ;;
+      (e)
+        (( seen )) || continue
+        [[ -n $end ]] && return 1
+        BUFFER=$q
+        CURSOR=$c
+        POSTDISPLAY=$'\n'${(pj:\n:)rows}
+        # fast-syntax-highlighting colors only after a widget it wrapped;
+        # run it here so the query is colored while typing. It sets
+        # region_highlight anew, so the rows' entries go after it
+        (( $+functions[_zsh_highlight] )) && _zsh_highlight
+        region_highlight=("${(@)region_highlight:#*memo=zhist}" $hl)
+        return 0
+        ;;
+    esac
+  done
+  return 2
+}
+
+_zhist_search() {
+  emulate -L zsh
+  setopt localtraps no_monitor no_notify
+  local orig=$BUFFER dir key c ptail= REPLY
+  local -i origcursor=$CURSOR
+  local -i in=-1 out=-1 pid=0 n=0 interrupted=0 rc=0 pasting=0
+  typeset -g _zhist_result= _zhist_rbuf=
+  if (( ! $+commands[zhist] )); then
+    zle -M "zhist: not found in PATH"
+    return 1
+  fi
+  # The pipes of a shell that died during a search stay behind; the next
+  # search takes them away, only one's own and only of a shell that is gone
+  local stale
+  for stale in ${TMPDIR:-/tmp}/zhist.<->.<->(N/U); do
+    stale=${stale:t}
+    kill -0 ${${stale#zhist.}%%.*} 2>/dev/null || zf_rm -rf -- ${TMPDIR:-/tmp}/$stale 2>/dev/null
+  done
+  dir=${TMPDIR:-/tmp}/zhist.$$.${EPOCHREALTIME/./}
+  if ! zf_mkdir -m 700 -- $dir 2>/dev/null || ! command mkfifo -m 600 -- $dir/in $dir/out 2>/dev/null; then
+    zle -M "zhist: cannot make the pipes in ${dir:h}"
+    zf_rm -rf -- $dir 2>/dev/null
+    return 1
+  fi
+  # Both ends open for reading and writing, so that opening returns even
+  # when zhist fails to start; a dead zhist then shows as no frame in time
+  exec {in}<>$dir/in {out}<>$dir/out
+  # ^C is SIGINT for the whole process group, not a key: without a trap it
+  # aborts the widget before the cleanup below and leaves the rows behind
+  trap 'interrupted=1' INT
+  # The pipes' fds are closed for zhist, which would otherwise be a writer
+  # of its own input and never see it end
+  ZHIST_HISTFILE=$HISTFILE ZHIST_REPO=$_zhist_repo \
+    command zhist search --zle --query "$BUFFER" --columns "$COLUMNS" --lines "$LINES" \
+    <$dir/in >$dir/out 2>$dir/err {in}>&- {out}>&- &!
+  pid=$!
+  _zhist_apply 0 $out
+  rc=$?
+  if (( rc == 0 )); then
+    zle -R
+    while :; do
+      # read waits through a trapped SIGINT, so wait in short slices and
+      # look at the flag between them
+      if ! read -t 0.1 -k key; then
+        (( interrupted )) && break
+        continue
+      fi
+      # The rest of an escape sequence, which may come a moment later. Only
+      # that: a key typed after Enter belongs to ZLE, not to the search
+      if [[ $key == $'\e' ]] && read -t 0.01 -k c; then
+        key+=$c
+        case $c in
+          ('[')
+            # CSI: parameters up to a final byte, 0x40 to 0x7e
+            while read -t 0.05 -k c; do
+              key+=$c
+              [[ $c == [@-~] ]] && break
+            done
+            ;;
+          (O) read -t 0.05 -k c && key+=$c ;;
+        esac
+      fi
+      # A bracketed paste goes in messages of what has come, up to 1024
+      # characters each; the query is one line, so more is read and
+      # dropped, and a message always fits in the pipe. Its end is never
+      # made up: zhist stays in the paste until the real end arrives, so a
+      # newline coming late is still pasted text, never Enter
+      # The end may be split between two messages, so the last characters
+      # of the one before count too
+      [[ $key == $'\e[200~' ]] && pasting=1 ptail=
+      if (( pasting )); then
+        while [[ $ptail$key != *$'\e[201~' ]] && read -t 0.05 -k c; do
+          key+=$c
+          (( $#key > 1024 + 12 )) && key=${key[1,1024]}${key[-6,-1]}
+        done
+        if [[ $ptail$key == *$'\e[201~' ]]; then
+          pasting=0 ptail=
+        else
+          ptail+=$key
+          ptail=${ptail[-5,-1]}
+        fi
+      fi
+      _zhist_hex $key
+      print -r -u $in -- "$(( ++n )) $REPLY" 2>/dev/null || break
+      _zhist_apply $n $out
+      rc=$?
+      (( rc )) && break
+      (( interrupted )) && break
+      zle -R
+    done
+  fi
+  local msg=
+  if (( rc == 2 && ! interrupted )); then
+    # What zhist said before it stopped, else that it did not answer
+    msg=$(<$dir/err) 2>/dev/null
+    msg=${${msg%%$'\n'*}:-"zhist: the search did not answer"}
+  fi
+  (( interrupted || rc == 2 )) && _zhist_result=
+  # Closing the pipe ends zhist; kill it too, in case it hangs
+  exec {in}>&- {out}>&-
+  kill $pid 2>/dev/null
+  zf_rm -rf -- $dir 2>/dev/null
+  POSTDISPLAY=
+  region_highlight=("${(@)region_highlight:#*memo=zhist}")
+  if (( rc == 1 )) && [[ -n $_zhist_result ]]; then
+    BUFFER=$_zhist_result
+    CURSOR=$#BUFFER
+  else
+    BUFFER=$orig
+    CURSOR=$origcursor
+  fi
+  (( $+functions[_zsh_highlight] )) && _zsh_highlight
+  zle -R
+  # After the rows are gone, so that no list looks alive beside the message
+  [[ -n $msg ]] && zle -M $msg
+  return 0
+}
+zle -N zhist-search _zhist_search
