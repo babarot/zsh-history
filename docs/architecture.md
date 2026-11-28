@@ -8,6 +8,7 @@ The packages are layered: a package imports only from lower layers, and only the
 | 0 | `internal/version` | The release version, which tagpr updates | - | - |
 | 0 | `internal/hash` | The hash of a command's text, the same in Go and in zsh | - | - |
 | 0 | `internal/histfile` | The commands in $HISTFILE, read as zsh reads them back | - | - |
+| 0 | `internal/records` | The records of where each command was run and which are hidden | - | - |
 | 1 | `internal/app` | Putting it together: commands and flags, and what each command runs with | `internal/version` | `github.com/spf13/cobra` |
 | 2 | `main` | Calls app.Run | `internal/app` | - |
 
