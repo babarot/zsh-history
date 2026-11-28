@@ -53,7 +53,7 @@ func newRootCommand(stdout, stderr io.Writer) *cobra.Command {
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.Flags().BoolP("version", "v", false, "print the version and revision")
 
-	root.AddCommand(newVersionCommand(stdout), newListCommand(stdout))
+	root.AddCommand(newVersionCommand(stdout), newInitCommand(stdout), newListCommand(stdout))
 	return root
 }
 
