@@ -146,8 +146,8 @@ func TestLookChoices(t *testing.T) {
 		match string
 		want  style
 	}{
-		{"background", style{fg: lkMatchBg.fg, bg: lkMatchBg.bg}},
-		{"color", style{fg: lkMatchColor.fg, bold: true}},
+		{"background", themes[DefaultLook.Theme].MatchBg},
+		{"color", themes[DefaultLook.Theme].MatchColor},
 	} {
 		m := lookModel(t, history.Global, Look{Match: tt.match, Syntax: "none"}, "lint")
 		m.sel = 1 // off the row with the match, whose background differs
@@ -173,7 +173,7 @@ func TestLookChoices(t *testing.T) {
 		}
 		return "none"
 	}
-	if bg := bgOf(lookModel(t, history.Global, DefaultLook, "")); bg != lkCursorRow {
+	if bg := bgOf(lookModel(t, history.Global, DefaultLook, "")); bg != themes[DefaultLook.Theme].CursorRow {
 		t.Errorf("cursor row background %q", bg)
 	}
 	if bg := bgOf(lookModel(t, history.Global, Look{Meta: "place"}, "")); bg != "" {

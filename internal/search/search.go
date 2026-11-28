@@ -70,14 +70,20 @@ func New(in func(history.Scope) []history.Command, scope history.Scope, query st
 	m.home, _ = os.UserHomeDir()
 	m.pos = len(m.query)
 	m.stale = true
+	m.resize(columns, lines)
+	m.match()
+	return m
+}
+
+// resize fits the list to a terminal of columns and lines.
+func (m *Model) resize(columns, lines int) {
+	m.width = columns
 	// The prompt line, the title and the help take three rows, and one is
 	// left for a prompt of two lines
 	m.rows = maxRows
 	if lines > 0 {
 		m.rows = min(maxRows, max(1, lines-4))
 	}
-	m.match()
-	return m
 }
 
 // SetLook sets how the search looks. A string it does not know keeps the
@@ -96,6 +102,9 @@ func (m *Model) SetLook(l Look) {
 	}
 	if l.Scopes == "name" || l.Scopes == "tabs" {
 		d.Scopes = l.Scopes
+	}
+	if _, ok := themes[l.Theme]; ok {
+		d.Theme = l.Theme
 	}
 	d.DayHeadings, d.CursorRow = l.DayHeadings, l.CursorRow
 	m.look, m.items = d, nil
@@ -156,6 +165,8 @@ func (m *Model) Update(msg tea.Msg) {
 		m.insert(msg.Content)
 	case tea.KeyPressMsg:
 		m.key(msg)
+	case SizeMsg:
+		m.resize(msg.Columns, msg.Lines)
 	}
 }
 
