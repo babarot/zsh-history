@@ -78,6 +78,8 @@ type Command struct {
 type History struct {
 	commands []entry
 	hidden   int
+	// timed is whether $HISTFILE says when any command started
+	timed bool
 }
 
 type entry struct {
@@ -85,11 +87,29 @@ type entry struct {
 	lower string
 	hash  string
 	runs  []records.Run
+	// saved is when it last started by $HISTFILE, 0 when it does not say
+	saved int64
+}
+
+// Saved is a command of $HISTFILE and when it last started there, in Unix
+// seconds; 0 when $HISTFILE does not say, without extended_history.
+type Saved struct {
+	Text string
+	Time int64
 }
 
 // New puts the commands, newest first and each text once, as histfile.Read
 // returns them, together with the records. Hidden commands are left out.
 func New(commands []string, rec records.Records) *History {
+	saved := make([]Saved, len(commands))
+	for i, c := range commands {
+		saved[i] = Saved{Text: c}
+	}
+	return NewTimed(saved, rec)
+}
+
+// NewTimed is New with when each command last started by $HISTFILE.
+func NewTimed(commands []Saved, rec records.Records) *History {
 	runs := make(map[string][]records.Run)
 	for _, r := range rec.Runs {
 		runs[r.Hash] = append(runs[r.Hash], r)
@@ -99,16 +119,24 @@ func New(commands []string, rec records.Records) *History {
 		hidden[h.Hash] = true
 	}
 	h := &History{commands: make([]entry, 0, len(commands))}
-	for _, text := range commands {
+	for _, sv := range commands {
+		text := sv.Text
+		if sv.Time != 0 {
+			h.timed = true
+		}
 		sum := hash.Sum(text)
 		if hidden[sum] {
 			h.hidden++
 			continue
 		}
-		h.commands = append(h.commands, entry{text: text, lower: strings.ToLower(text), hash: sum, runs: runs[sum]})
+		h.commands = append(h.commands, entry{text: text, lower: strings.ToLower(text), hash: sum, runs: runs[sum], saved: sv.Time})
 	}
 	return h
 }
+
+// Timed reports whether $HISTFILE says when its commands started, as it
+// does with extended_history.
+func (h *History) Timed() bool { return h.timed }
 
 // Hidden is the number of commands of $HISTFILE that are hidden.
 func (h *History) Hidden() int { return h.hidden }
@@ -125,8 +153,9 @@ func (h *History) Hide(sum string) {
 	})
 }
 
-// In is the commands of scope at where. Global is every command, in the
-// order of $HISTFILE. Dir and Repo are the commands run there, the one run
+// In is the commands of scope at where. Global is every command, the one
+// started last first, by $HISTFILE or the records, whichever is later; when
+// $HISTFILE does not say when, in its order. Dir and Repo are the commands run there, the one run
 // there last first, and after them the commands with no record at all, in
 // the order of $HISTFILE. A command run only elsewhere is left out.
 func (h *History) In(scope Scope, where Where) []Command {
@@ -141,6 +170,15 @@ func (h *History) In(scope Scope, where Where) []Command {
 				}
 			}
 		}
+		if scope == Global && e.saved > c.Last {
+			// Run since where it was last recorded, somewhere not recorded:
+			// that place would be wrong. A record is made a little after
+			// $HISTFILE has the command, so a minute is allowed
+			if e.saved > c.Last+60 {
+				c.Where = ""
+			}
+			c.Last = e.saved
+		}
 		switch {
 		case c.InScope || scope == Global:
 			in = append(in, c)
@@ -148,7 +186,7 @@ func (h *History) In(scope Scope, where Where) []Command {
 			unknown = append(unknown, c)
 		}
 	}
-	if scope != Global {
+	if scope != Global || h.timed {
 		// Stable, so that commands run at the same second keep the order of
 		// $HISTFILE
 		slices.SortStableFunc(in, func(a, b Command) int { return cmp.Compare(b.Last, a.Last) })

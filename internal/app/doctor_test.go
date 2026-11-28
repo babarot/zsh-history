@@ -18,7 +18,7 @@ func doctorEnv(t *testing.T, setopts, hooks, colorterm string) {
 
 func TestDoctor(t *testing.T) {
 	t.Run("all well", func(t *testing.T) {
-		doctorEnv(t, "share_history hist_save_by_copy", "record search", "truecolor")
+		doctorEnv(t, "share_history extended_history hist_save_by_copy", "record search", "truecolor")
 		stdout, _, code := zhist(t, "doctor")
 		if code != 0 || strings.Contains("\n"+stdout, "\nfail") || strings.Contains("\n"+stdout, "\nwarn") {
 			t.Errorf("exit %d:\n%s", code, stdout)
@@ -27,7 +27,7 @@ func TestDoctor(t *testing.T) {
 	t.Run("warnings only", func(t *testing.T) {
 		doctorEnv(t, "inc_append_history", "record", "")
 		stdout, _, code := zhist(t, "doctor")
-		if code != 0 || strings.Count("\n"+stdout, "\nwarn") != 3 || strings.Contains("\n"+stdout, "\nfail") {
+		if code != 0 || strings.Count("\n"+stdout, "\nwarn") != 4 || !strings.Contains(stdout, "setopt extended_history") || strings.Contains("\n"+stdout, "\nfail") {
 			t.Errorf("exit %d:\n%s", code, stdout)
 		}
 	})

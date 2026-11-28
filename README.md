@@ -4,11 +4,13 @@ Search your zsh history in place, on the command line, and narrow it down to the
 
 Press `^R`, and the history opens under your prompt, newest first. Type words to keep the commands holding them all; Tab narrows to the commands run where you are:
 
-- `global`: every command in `$HISTFILE`
+- `global`: every command in `$HISTFILE`, the last run first
 - `dir`: those run in this directory, the last one first
 - `repo`: those run anywhere in this repository, its worktrees included, the last one first
 
 In `dir` and `repo`, the commands zhist has no record of, such as those from before it was set up, come after, dimmed.
+
+Each command shows when and where it last ran, and the list is divided into days. With `setopt extended_history`, `$HISTFILE` says when each command ran, so that `global` has times and days from the start, also for the commands from before zhist was set up.
 
 zhist reads `$HISTFILE` as zsh writes it and never writes it. Where each command ran is kept beside it, in a file of its own, by a hook in your shell.
 

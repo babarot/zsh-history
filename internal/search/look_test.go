@@ -269,3 +269,27 @@ func TestShortPathPrintable(t *testing.T) {
 		t.Errorf("shortPath(%q) = %q", nfd, got)
 	}
 }
+
+func TestGlobalDays(t *testing.T) {
+	headings := func(m *Model) (out []string) {
+		for _, r := range m.layout() {
+			if p := plain(r); strings.HasPrefix(p, "──") {
+				out = append(out, strings.Fields(strings.ReplaceAll(p, "─", ""))[0])
+			}
+		}
+		return out
+	}
+	m := lookModel(t, history.Global, DefaultLook, "")
+	if h := headings(m); len(h) != 0 {
+		t.Errorf("headings without times: %q", h)
+	}
+	m.SetGlobalDays(true)
+	if h := headings(m); !slices.Equal(h, []string{"Today", "Yesterday", "Sun,", "No"}) || !strings.Contains(strings.Join(func() (s []string) {
+		for _, r := range m.layout() {
+			s = append(s, plain(r))
+		}
+		return
+	}(), "\n"), "No date") {
+		t.Errorf("headings %q", h)
+	}
+}

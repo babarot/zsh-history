@@ -34,6 +34,8 @@ type Model struct {
 	place history.Where
 	home  string
 	now   func() time.Time
+	// globalDays divides global into days too, when $HISTFILE has times
+	globalDays bool
 	// view is the first row of the list shown, its headings counted
 	view    int
 	all     []history.Command
@@ -94,6 +96,10 @@ func (m *Model) SetLook(l Look) {
 	d.DayHeadings, d.CursorRow = l.DayHeadings, l.CursorRow
 	m.look = d
 }
+
+// SetGlobalDays divides global into days too, as dir and repo are, for a
+// $HISTFILE that says when its commands started.
+func (m *Model) SetGlobalDays(on bool) { m.globalDays = on }
 
 // SetPlace says where the shell is, which the title shows for dir and repo.
 func (m *Model) SetPlace(where history.Where) { m.place = where }

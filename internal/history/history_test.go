@@ -155,3 +155,35 @@ func TestHide(t *testing.T) {
 		t.Errorf("hiding what is not there counted: %d", h.Hidden())
 	}
 }
+
+func TestGlobalByTime(t *testing.T) {
+	rec := records.Records{Runs: []records.Run{
+		run(150, "b", "/src/b", ""), // recorded later than $HISTFILE says
+		run(100, "c", "/src/c", ""), // $HISTFILE says it ran since, elsewhere
+		run(395, "d", "/src/d", ""), // recorded a little before $HISTFILE's time
+	}}
+	// Newest first by $HISTFILE, but its order disagrees with its times
+	saved := []Saved{{"a", 300}, {"b", 120}, {"c", 500}, {"d", 400}, {"e", 0}}
+	h := NewTimed(saved, rec)
+	if !h.Timed() {
+		t.Fatal("not timed")
+	}
+	got := h.In(Global, Where{})
+	var order []string
+	for _, c := range got {
+		order = append(order, fmt.Sprintf("%s:%d:%s", c.Text, c.Last, c.Where))
+	}
+	want := []string{"c:500:", "d:400:/src/d", "a:300:", "b:150:/src/b", "e:0:"}
+	if !slices.Equal(order, want) {
+		t.Errorf("got %q\nwant %q", order, want)
+	}
+	// Dir uses the records only
+	if dir := h.In(Dir, Where{Dir: "/src/c"}); len(dir) == 0 || dir[0].Text != "c" || dir[0].Last != 100 {
+		t.Errorf("dir %+v", dir)
+	}
+	// Without times, global keeps the order of $HISTFILE
+	untimed := New([]string{"a", "b", "c"}, rec).In(Global, Where{})
+	if untimed[0].Text != "a" || untimed[1].Text != "b" || New(nil, rec).Timed() {
+		t.Errorf("untimed %+v", untimed)
+	}
+}

@@ -192,7 +192,7 @@ type item struct {
 func (m *Model) window() []item {
 	var items []item
 	sel := 0
-	headings := m.look.DayHeadings && m.scope != history.Global
+	headings := m.look.DayHeadings && (m.scope != history.Global || m.globalDays)
 	var days []string
 	if headings {
 		days = make([]string, len(m.matches))
@@ -237,6 +237,9 @@ func (m *Model) window() []item {
 // day is the heading a command goes under: the day it was last run here.
 func (m *Model) day(c history.Command) string {
 	if c.Last == 0 {
+		if m.scope == history.Global {
+			return "No date"
+		}
 		return "No record"
 	}
 	now := m.now()

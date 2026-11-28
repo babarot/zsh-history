@@ -112,6 +112,13 @@ func doctor() []check {
 		warn: true,
 		fix:  "bind it with bindkey KEY zhist-search, or drop --no-bind",
 	})
+	if !on("extended_history") {
+		checks = append(checks, check{
+			what: "zsh saves when each command started (extended_history)",
+			warn: true,
+			fix:  "without it the global scope has no times or day headings, since only commands run since zhist was set up have a record; setopt extended_history",
+		})
+	}
 	if !on("hist_save_by_copy") {
 		checks = append(checks, check{
 			what: "zsh rewrites $HISTFILE through a copy (hist_save_by_copy)",
