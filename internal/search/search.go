@@ -36,6 +36,10 @@ type Model struct {
 	now   func() time.Time
 	// globalDays divides global into days too, when $HISTFILE has times
 	globalDays bool
+	// items are the rows of the list for the matches, headings included,
+	// and itemOf the row of each match; nil until drawn
+	items  []item
+	itemOf []int
 	// view is the first row of the list shown, its headings counted
 	view    int
 	all     []history.Command
@@ -94,12 +98,12 @@ func (m *Model) SetLook(l Look) {
 		d.Scopes = l.Scopes
 	}
 	d.DayHeadings, d.CursorRow = l.DayHeadings, l.CursorRow
-	m.look = d
+	m.look, m.items = d, nil
 }
 
 // SetGlobalDays divides global into days too, as dir and repo are, for a
 // $HISTFILE that says when its commands started.
-func (m *Model) SetGlobalDays(on bool) { m.globalDays = on }
+func (m *Model) SetGlobalDays(on bool) { m.globalDays, m.items = on, nil }
 
 // SetPlace says where the shell is, which the title shows for dir and repo.
 func (m *Model) SetPlace(where history.Where) { m.place = where }
@@ -135,6 +139,7 @@ func (m *Model) match() {
 	m.stale = false
 	m.matches = history.Match(m.all, string(m.query))
 	m.sel, m.view = 0, 0
+	m.items = nil
 }
 
 // Update applies a key or a paste.

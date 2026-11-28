@@ -123,9 +123,11 @@ _zhist_apply() {
 # cursor shows on each row as ZLE goes through them, since a move rewrites
 # two rows, a character at a time for their colors.
 _zhist_redraw() {
-  print -rn -- $'\e[?2026h\e[?25l' >$TTY 2>/dev/null
+  # The stderr redirection goes around: put after >$TTY, it would come too
+  # late for an error opening the terminal, as after su
+  { print -rn -- $'\e[?2026h\e[?25l' >$TTY } 2>/dev/null
   zle -R
-  print -rn -- $'\e[?25h\e[?2026l' >$TTY 2>/dev/null
+  { print -rn -- $'\e[?25h\e[?2026l' >$TTY } 2>/dev/null
 }
 
 _zhist_search() {

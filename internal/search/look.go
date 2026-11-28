@@ -190,35 +190,14 @@ type item struct {
 // window is the rows of the list that are shown, the selected one among
 // them, as many as fit.
 func (m *Model) window() []item {
-	var items []item
-	sel := 0
-	headings := m.look.DayHeadings && (m.scope != history.Global || m.globalDays)
-	var days []string
-	if headings {
-		days = make([]string, len(m.matches))
-		count := map[string]int{}
-		for i, c := range m.matches {
-			days[i] = m.day(c)
-			count[days[i]]++
-		}
-		for i := range m.matches {
-			if i == 0 || days[i] != days[i-1] {
-				items = append(items, item{index: -1, heading: days[i], count: count[days[i]]})
-			}
-			if i == m.sel {
-				sel = len(items)
-			}
-			items = append(items, item{index: i})
-		}
-	} else {
-		for i := range m.matches {
-			items = append(items, item{index: i})
-		}
-		sel = m.sel
+	if m.items == nil {
+		m.makeItems()
 	}
+	items := m.items
 	if len(items) == 0 {
 		return nil
 	}
+	sel := m.itemOf[min(m.sel, len(m.itemOf)-1)]
 	// Keep the selected row in view, with its heading when it comes first
 	top := min(m.view, len(items)-1)
 	if sel < top {
@@ -232,6 +211,33 @@ func (m *Model) window() []item {
 	}
 	m.view = max(0, top)
 	return items[m.view:min(len(items), m.view+m.rows)]
+}
+
+// makeItems makes the rows of the list, the headings among them, once for
+// the candidates rather than on each key: in global that is every command.
+func (m *Model) makeItems() {
+	m.items = make([]item, 0, len(m.matches))
+	m.itemOf = make([]int, len(m.matches))
+	if !m.look.DayHeadings || m.scope == history.Global && !m.globalDays {
+		for i := range m.matches {
+			m.itemOf[i] = len(m.items)
+			m.items = append(m.items, item{index: i})
+		}
+		return
+	}
+	days := make([]string, len(m.matches))
+	count := map[string]int{}
+	for i, c := range m.matches {
+		days[i] = m.day(c)
+		count[days[i]]++
+	}
+	for i := range m.matches {
+		if i == 0 || days[i] != days[i-1] {
+			m.items = append(m.items, item{index: -1, heading: days[i], count: count[days[i]]})
+		}
+		m.itemOf[i] = len(m.items)
+		m.items = append(m.items, item{index: i})
+	}
 }
 
 // day is the heading a command goes under: the day it was last run here.
