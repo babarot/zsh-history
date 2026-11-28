@@ -48,6 +48,7 @@ var (
 	lkUnknown = style{fg: "#8A8A8A"}
 	lkHelpKey = style{fg: "#909090"}
 	lkHelpDsc = style{fg: "#5C5C5C"}
+	lkFailure = style{fg: "#FF5F5F"}
 )
 
 // seg is a piece of a row in one style.
@@ -60,11 +61,18 @@ type seg struct {
 func (m *Model) layout() [][]seg {
 	var rows [][]seg
 	count := fmt.Sprintf("  %d/%d", min(m.sel+1, len(m.matches)), len(m.matches))
-	rows = append(rows, []seg{
+	if m.hidden > 0 {
+		count += fmt.Sprintf(" · %d hidden", m.hidden)
+	}
+	title := []seg{
 		{" ", style{}},
 		{" History ", lkBadge},
 		{count + " · " + m.scope.String(), lkCount},
-	})
+	}
+	if m.failure != "" {
+		title = append(title, seg{"  " + m.failure, lkFailure})
+	}
+	rows = append(rows, title)
 	words := matchWords(string(m.query))
 	for i := m.top; i < min(len(m.matches), m.top+m.rows); i++ {
 		c := m.matches[i]
@@ -96,7 +104,12 @@ func (m *Model) layout() [][]seg {
 		rows = append(rows, row)
 	}
 	help := []seg{{" ", style{}}}
-	for i, kv := range [][2]string{{"↑/↓", "navigate"}, {"enter", "accept"}, {"tab", "scope"}, {"esc", "cancel"}} {
+	keys := [][2]string{{"↑/↓", "navigate"}, {"enter", "accept"}, {"tab", "scope"}}
+	if m.hide != nil {
+		keys = append(keys, [2]string{"ctrl+d", "hide"})
+	}
+	keys = append(keys, [2]string{"esc", "cancel"})
+	for i, kv := range keys {
 		if i > 0 {
 			help = append(help, seg{" • ", lkHelpDsc})
 		}

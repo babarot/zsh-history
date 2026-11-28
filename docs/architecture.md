@@ -22,5 +22,5 @@ Packages only some may use:
 | `net` | no package yet |
 | `net/http` | no package yet |
 | `os/exec` | no package yet |
-| `syscall` | no package yet |
+| `syscall` | `internal/records` |
 <!-- layers:end -->
