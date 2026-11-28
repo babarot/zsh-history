@@ -1,6 +1,9 @@
 package app
 
 import (
+	"path/filepath"
+	"strings"
+
 	"github.com/babarot/zsh-history/internal/config"
 	"github.com/babarot/zsh-history/internal/search"
 )
@@ -22,6 +25,19 @@ func loadLook() (search.Look, error) {
 		return look, &configError{path: path, err: err}
 	}
 	return look, nil
+}
+
+// shortConfigError is err for the search's title, which has little room:
+// the file's name rather than its path, which zhist doctor gives.
+func shortConfigError(err error) string {
+	path, perr := config.Path()
+	if perr != nil {
+		return "config: " + err.Error()
+	}
+	if msg, ok := strings.CutPrefix(err.Error(), path+": "); ok {
+		return filepath.Base(path) + ": " + msg
+	}
+	return "config: " + err.Error()
 }
 
 // configError is a value the config file gives that zhist does not know,

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,5 +123,15 @@ func TestDoctorConfig(t *testing.T) {
 				t.Errorf("exit %d:\n%s", code, stdout)
 			}
 		})
+	}
+}
+
+func TestShortConfigError(t *testing.T) {
+	t.Setenv("ZHIST_CONFIG", "/a/b/config.yaml")
+	if got := shortConfigError(errors.New("/a/b/config.yaml: ui.match: unknown")); got != "config.yaml: ui.match: unknown" {
+		t.Errorf("%q", got)
+	}
+	if got := shortConfigError(errors.New("other")); got != "config: other" {
+		t.Errorf("%q", got)
 	}
 }
