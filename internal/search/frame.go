@@ -54,7 +54,7 @@ func (m *Model) writeScreen(b *bufio.Writer) {
 		if m.ask {
 			fmt.Fprint(b, "a\n")
 			m.ask = false
-			m.askedQuery, m.askedPos, m.awaiting = slices.Clone(m.query), m.pos, true
+			m.asked = append(m.asked, asked{query: slices.Clone(m.query), pos: m.pos})
 		}
 	}
 	// POSTDISPLAY follows BUFFER, and each row a newline

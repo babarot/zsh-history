@@ -34,6 +34,12 @@ type anchor struct {
 	lines int
 }
 
+// asked is the command line of a frame that asked where the cursor is.
+type asked struct {
+	query []rune
+	pos   int
+}
+
 // SetMouse turns the mouse on or off for the search.
 func (m *Model) SetMouse(on bool) {
 	m.mouse = on
@@ -55,12 +61,13 @@ func (m *Model) linesOf(query []rune) int {
 func (m *Model) titleRow() int { return m.anchor.row + m.lines() + 1 }
 
 // cursorAt learns where the command line is from where the cursor is. The
-// answer is about the frame that asked, whose query and cursor it is read
-// with: keys typed meanwhile may have changed them. When they made the
+// answer is about the frame that asked, a, whose query and cursor it is
+// read with: keys typed meanwhile may have changed them. Answers come in
+// the order of the asks, so the last one taken is the latest. When they made the
 // command line take more or fewer lines, the next frame asks again.
-func (m *Model) cursorAt(x, y int) {
+func (m *Model) cursorAt(x, y int, a asked) {
 	w := max(1, m.width)
-	query, pos := m.askedQuery, min(m.askedPos, len(m.askedQuery))
+	query, pos := a.query, min(a.pos, len(a.query))
 	before := cells(string(query[:pos]))
 	// The query may have wrapped before the cursor; the prompt is narrower
 	// than the terminal, so its width is what is left

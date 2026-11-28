@@ -221,3 +221,20 @@ func TestAnswerOnFirstRow(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+func TestTwoAsksInFlight(t *testing.T) {
+	m := New(Of(commands), history.Global, "", 80, 30)
+	m.SetMouse(true)
+	_ = m.WriteFrame(&strings.Builder{}, 0) // ask 1
+	m.Update(SizeMsg{Columns: 60, Lines: 30})
+	_ = m.WriteFrame(&strings.Builder{}, 1) // ask 2, before answer 1
+	m.Update(CursorMsg{X: 2, Y: 20})        // answer 1, stale
+	m.Update(CursorMsg{X: 2, Y: 15})        // answer 2
+	if m.anchor.row != 15 {
+		t.Errorf("anchor %+v", m.anchor)
+	}
+	m.Update(CursorMsg{X: 2, Y: 3}) // none due
+	if m.anchor.row != 15 {
+		t.Errorf("taken when none due: %+v", m.anchor)
+	}
+}

@@ -145,7 +145,7 @@ _zhist_redraw() {
   # which every terminal answers); the answer comes as keys
   if (( askpos )); then
     { print -rn -- $'\e[6n' >$TTY } 2>/dev/null
-    (( askpos = 0, askwait = 1 ))
+    (( askpos = 0, askwait++ ))
   fi
 }
 _zhist_search() {
@@ -243,7 +243,7 @@ _zhist_search() {
           ptail=${ptail[-5,-1]}
         fi
       fi
-      [[ $key == $'\e['<->';'<->R ]] && askwait=0
+      [[ $key == $'\e['<->';'<->R ]] && (( askwait > 0 && askwait-- ))
       _zhist_hex $key
       print -r -u $in -- "$(( ++n )) $REPLY" 2>/dev/null || break
       _zhist_apply $n $out
@@ -286,9 +286,9 @@ _zhist_search() {
       done
     fi
     if [[ $c == $'\e['<->';'<->R ]]; then
-      (( askwait = 0 ))
-      # Once it is in, nothing more is waited for
-      (( until = 0 ))
+      # Once all are in, nothing more is waited for
+      (( askwait > 0 && askwait-- ))
+      (( askwait == 0 && (until = 0) ))
       continue
     fi
     [[ $c == $'\e[<'*[Mm] ]] && continue
