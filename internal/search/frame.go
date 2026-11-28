@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/babarot/zsh-history/internal/records"
@@ -53,6 +54,7 @@ func (m *Model) writeScreen(b *bufio.Writer) {
 		if m.ask {
 			fmt.Fprint(b, "a\n")
 			m.ask = false
+			m.askedQuery, m.askedPos, m.awaiting = slices.Clone(m.query), m.pos, true
 		}
 	}
 	// POSTDISPLAY follows BUFFER, and each row a newline

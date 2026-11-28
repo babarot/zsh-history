@@ -14,8 +14,10 @@ import (
 // a row that says how many more pages there.
 //
 // Where the rows are on the screen is learned from the terminal: zhist asks
-// the widget, in a frame, to ask the terminal where the cursor is once the
-// frame is drawn, when ZLE has put the cursor back on the command line.
+// the widget, in a frame, to ask the terminal where the cursor is (CPR,
+// which every terminal answers; DECXCPR, whose answer never reads as a key,
+// tmux and libghostty do not) once the frame is drawn, when ZLE has put the
+// cursor back on the command line.
 // Asked after drawing, the answer holds after the screen scrolled to fit
 // the rows. It is asked again when what it rests on changes: the size, and
 // how many lines the command line takes.
@@ -39,24 +41,32 @@ func (m *Model) SetMouse(on bool) {
 }
 
 // lines is how many lines after its first the command line takes now.
-func (m *Model) lines() int {
+func (m *Model) lines() int { return m.linesOf(m.query) }
+
+// linesOf is how many lines after its first the command line takes with
+// query.
+func (m *Model) linesOf(query []rune) int {
 	w := max(1, m.width)
-	return (m.anchor.col0 + cells(string(m.query))) / w
+	return (m.anchor.col0 + cells(string(query))) / w
 }
 
 // titleRow is the screen row of the title, the first row under the
 // command line.
 func (m *Model) titleRow() int { return m.anchor.row + m.lines() + 1 }
 
-// cursorAt learns where the command line is from where the cursor is.
+// cursorAt learns where the command line is from where the cursor is. The
+// answer is about the frame that asked, whose query and cursor it is read
+// with: keys typed meanwhile may have changed them. When they made the
+// command line take more or fewer lines, the next frame asks again.
 func (m *Model) cursorAt(x, y int) {
 	w := max(1, m.width)
-	before := cells(string(m.query[:m.pos]))
+	query, pos := m.askedQuery, min(m.askedPos, len(m.askedQuery))
+	before := cells(string(query[:pos]))
 	// The query may have wrapped before the cursor; the prompt is narrower
 	// than the terminal, so its width is what is left
 	col0 := ((x-before)%w + w) % w
 	m.anchor = anchor{known: true, row: y - (col0+before)/w, col0: col0}
-	m.anchor.lines = m.lines()
+	m.anchor.lines = m.linesOf(query)
 }
 
 // mouseEvent handles a click or a turn of the wheel.

@@ -141,10 +141,10 @@ _zhist_redraw() {
     fi
     (( mouseon = mouse ))
   fi
-  # Where the cursor is, now that ZLE has put it back on the line, asked in
-  # the form that never reads as a key (DECXCPR); the answer comes as keys
+  # Where the cursor is, now that ZLE has put it back on the line (CPR,
+  # which every terminal answers); the answer comes as keys
   if (( askpos )); then
-    { print -rn -- $'\e[?6n' >$TTY } 2>/dev/null
+    { print -rn -- $'\e[6n' >$TTY } 2>/dev/null
     (( askpos = 0, askwait = 1 ))
   fi
 }
@@ -243,7 +243,7 @@ _zhist_search() {
           ptail=${ptail[-5,-1]}
         fi
       fi
-      [[ $key == $'\e[?'*R ]] && askwait=0
+      [[ $key == $'\e['<->';'<->R ]] && askwait=0
       _zhist_hex $key
       print -r -u $in -- "$(( ++n )) $REPLY" 2>/dev/null || break
       _zhist_apply $n $out
@@ -264,18 +264,37 @@ _zhist_search() {
   exec {in}>&- {out}>&-
   kill $pid 2>/dev/null
   zf_rm -rf -- $dir 2>/dev/null
-  # An answer about the cursor still on its way would reach ZLE as keys:
-  # it is read and dropped, and anything else read is given back to ZLE.
-  # A terminal that never answers costs a moment
-  if (( askwait )) && read -t 0.05 -k c; then
+  # The mouse goes off first, so that no report comes after what is read
+  # here
+  if (( mouseon )); then
+    { print -rn -- $'\e[?1006l\e[?1000l' >$TTY } 2>/dev/null
+    (( mouseon = 0 ))
+  fi
+  # An answer about the cursor still on its way, and mouse reports sent
+  # before the mouse went off, would reach ZLE as keys: what comes for a
+  # moment is read, those are dropped, and the rest is given back to ZLE as
+  # it came. Without an answer due, only what is there already is read
+  local back=
+  local -F wait=0 until
+  (( askwait )) && wait=0.1
+  (( until = EPOCHREALTIME + wait ))
+  while read -t $(( until > EPOCHREALTIME ? until - EPOCHREALTIME : 0 )) -k c; do
     if [[ $c == $'\e' ]]; then
       while read -t 0.05 -k key; do
         c+=$key
         [[ $key == [@-~] && $c != $'\e[' ]] && break
       done
     fi
-    [[ $c == $'\e[?'*R ]] || zle -U -- "$c"
-  fi
+    if [[ $c == $'\e['<->';'<->R ]]; then
+      (( askwait = 0 ))
+      # Once it is in, nothing more is waited for
+      (( until = 0 ))
+      continue
+    fi
+    [[ $c == $'\e[<'*[Mm] ]] && continue
+    back+=$c
+  done
+  [[ -n $back ]] && zle -U -- "$back"
   (( mouse = 0, askpos = 0 ))
   POSTDISPLAY=
   region_highlight=("${(@)region_highlight:#*memo=zhist}")

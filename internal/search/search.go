@@ -36,6 +36,13 @@ type Model struct {
 	mouse  bool
 	ask    bool
 	anchor anchor
+	// askedQuery and askedPos are the query and cursor of the frame that
+	// asked, which the answer is about
+	askedQuery []rune
+	askedPos   int
+	// awaiting is whether an answer about the cursor is due: one that comes
+	// otherwise is a key that reads the same, and dropped
+	awaiting bool
 	// pressed is the candidate a press on the selected row was on, which
 	// its release accepts; -1 for none
 	pressed int
@@ -192,7 +199,10 @@ func (m *Model) Update(msg tea.Msg) {
 		m.resize(msg.Columns, msg.Lines)
 		m.ask = m.mouse
 	case CursorMsg:
-		m.cursorAt(msg.X, msg.Y)
+		if m.awaiting {
+			m.awaiting = false
+			m.cursorAt(msg.X, msg.Y)
+		}
 	case tea.MouseClickMsg, tea.MouseReleaseMsg, tea.MouseWheelMsg:
 		m.mouseEvent(msg)
 	}

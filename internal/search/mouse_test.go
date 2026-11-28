@@ -21,6 +21,7 @@ func mouseModel(t *testing.T, n int, look Look) *Model {
 	m := New(Of(list), history.Global, "", 80, 12)
 	m.SetLook(look)
 	m.SetMouse(true)
+	_ = m.WriteFrame(&strings.Builder{}, 0) // asks
 	m.Update(CursorMsg{X: 2, Y: 10})
 	return m
 }
@@ -117,7 +118,8 @@ func TestMouseAnchor(t *testing.T) {
 	// Learned where the query had wrapped before the cursor
 	w := New(Of(commands), history.Global, strings.Repeat("z", 100), 80, 30)
 	w.SetMouse(true)
-	w.Update(CursorMsg{X: 22, Y: 20}) // 2 + 100 = 102: row 1, column 22
+	_ = w.WriteFrame(&strings.Builder{}, 0) // asks
+	w.Update(CursorMsg{X: 22, Y: 20})       // 2 + 100 = 102: row 1, column 22
 	if w.anchor.row != 19 || w.anchor.col0 != 2 {
 		t.Errorf("anchor %+v", w.anchor)
 	}
@@ -132,6 +134,9 @@ func TestMouseFrames(t *testing.T) {
 		t.Fatalf("first frame %q", b.String())
 	}
 	m.Update(CursorMsg{X: 2, Y: 5})
+	if !m.anchor.known {
+		t.Fatal("answer not taken")
+	}
 	b.Reset()
 	_ = m.WriteFrame(&b, 1)
 	if !strings.Contains(b.String(), "\nm\n") || strings.Contains(b.String(), "\na\n") {
@@ -155,7 +160,7 @@ func TestMouseFrames(t *testing.T) {
 
 func TestDecodeMouse(t *testing.T) {
 	var got []string
-	readMessages(strings.NewReader(fmt.Sprintf("1 %x\n2 %x\n3 %x\n", "\x1b[<0;6;13M", "\x1b[<65;6;13M", "\x1b[?11;3R")), func(m tea.Msg) {
+	readMessages(strings.NewReader(fmt.Sprintf("1 %x\n2 %x\n3 %x\n", "\x1b[<0;6;13M", "\x1b[<65;6;13M", "\x1b[11;3R")), func(m tea.Msg) {
 		switch m := m.(type) {
 		case tea.MouseClickMsg:
 			got = append(got, fmt.Sprintf("click %d,%d", m.X, m.Y))
@@ -167,5 +172,52 @@ func TestDecodeMouse(t *testing.T) {
 	})
 	if strings.Join(got, "|") != "click 5,12|wheel true|cursor 2,10" {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestMouseAnswerIsAboutTheAsk(t *testing.T) {
+	m := New(Of(commands), history.Global, "", 80, 30)
+	m.SetMouse(true)
+	var b strings.Builder
+	_ = m.WriteFrame(&b, 0) // asks with an empty query
+	// 81 characters typed before the answer: the line wrapped meanwhile
+	m.Update(tea.PasteMsg{Content: strings.Repeat("y", 81)})
+	m.Update(CursorMsg{X: 2, Y: 10})
+	if m.anchor.row != 10 || m.anchor.col0 != 2 {
+		t.Fatalf("anchor %+v", m.anchor)
+	}
+	if m.titleRow() != 12 {
+		t.Errorf("title row %d", m.titleRow())
+	}
+	// The next frame asks again, since the screen may have scrolled
+	b.Reset()
+	_ = m.WriteFrame(&b, 1)
+	if !strings.Contains(b.String(), "\na\n") {
+		t.Errorf("no ask: %q", b.String())
+	}
+}
+
+func TestCursorOnlyWhenDue(t *testing.T) {
+	m := New(Of(commands), history.Global, "", 80, 30)
+	m.SetMouse(true)
+	// Not asked yet: a key that reads like an answer is dropped
+	m.Update(CursorMsg{X: 4, Y: 0})
+	if m.anchor.known {
+		t.Fatal("taken without asking")
+	}
+	_ = m.WriteFrame(&strings.Builder{}, 0)
+	m.Update(CursorMsg{X: 2, Y: 7})
+	m.Update(CursorMsg{X: 4, Y: 0}) // a second one, not due
+	if m.anchor.row != 7 {
+		t.Errorf("anchor %+v", m.anchor)
+	}
+}
+
+func TestAnswerOnFirstRow(t *testing.T) {
+	// On row 1 the answer reads as a modified F3 too; it is the answer
+	var got []tea.Msg
+	readMessages(strings.NewReader(fmt.Sprintf("1 %x\n", "\x1b[1;3R")), func(m tea.Msg) { got = append(got, m) })
+	if len(got) != 2 || got[0] != (CursorMsg{X: 2, Y: 0}) {
+		t.Errorf("%v", got)
 	}
 }
