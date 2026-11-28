@@ -36,3 +36,27 @@ func TestSearchWithoutZLE(t *testing.T) {
 		t.Errorf("search is in the help: %q", stdout)
 	}
 }
+
+// TestSearchScopes checks that Tab narrows to the directory zhist runs in,
+// which is the shell's, and then to the repository the shell passes.
+func TestSearchScopes(t *testing.T) {
+	here := t.TempDir()
+	setup(t, "pwd\nls\nmake\n", "v\t1\n"+c(1, "pwd", here, "")+c(2, "ls", "/elsewhere", "github.com/x/r"))
+	t.Chdir(here)
+	t.Setenv("PWD", here)
+	t.Setenv(EnvRepo, "github.com/x/r")
+	for _, tt := range []struct{ keys, want string }{
+		{"\r", "make"},
+		{"\t\r", "pwd"},
+		{"\t\t\r", "ls"},
+	} {
+		in := "1 " + hex.EncodeToString([]byte(tt.keys)) + "\n"
+		var out, errOut bytes.Buffer
+		if code := Run([]string{"search", "--zle"}, strings.NewReader(in), &out, &errOut); code != 0 {
+			t.Fatalf("exit %d, stderr %q", code, errOut.String())
+		}
+		if !strings.HasSuffix(out.String(), "r\t"+tt.want+"\ne\n") {
+			t.Errorf("%q: %q", tt.keys, out.String())
+		}
+	}
+}

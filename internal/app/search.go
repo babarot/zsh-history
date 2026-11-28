@@ -44,7 +44,8 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 			if err != nil {
 				return failed{err}
 			}
-			m := search.New(h.In(history.Global, where), history.Global, o.query, o.columns, o.lines)
+			in := func(scope history.Scope) []history.Command { return h.In(scope, where) }
+			m := search.New(in, history.Global, o.query, o.columns, o.lines)
 			if err := search.Run(stdin, stdout, m); err != nil {
 				return failed{err}
 			}

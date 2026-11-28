@@ -96,7 +96,7 @@ func (m *Model) layout() [][]seg {
 		rows = append(rows, row)
 	}
 	help := []seg{{" ", style{}}}
-	for i, kv := range [][2]string{{"↑/↓", "navigate"}, {"enter", "accept"}, {"esc", "cancel"}} {
+	for i, kv := range [][2]string{{"↑/↓", "navigate"}, {"enter", "accept"}, {"tab", "scope"}, {"esc", "cancel"}} {
 		if i > 0 {
 			help = append(help, seg{" • ", lkHelpDsc})
 		}

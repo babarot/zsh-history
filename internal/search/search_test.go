@@ -113,7 +113,7 @@ func texts(rows []string) []string {
 }
 
 func TestFirstFrame(t *testing.T) {
-	f := run(t, New(commands, history.Global, "", 80, 30))
+	f := run(t, New(Of(commands), history.Global, "", 80, 30))
 	if len(f) != 1 || f[0].n != 0 {
 		t.Fatalf("frames %+v", f)
 	}
@@ -131,14 +131,14 @@ func TestFirstFrame(t *testing.T) {
 	if !strings.HasPrefix(got.rows[1], " │ git status") {
 		t.Errorf("the first is not selected: %q", got.rows[1])
 	}
-	if help := got.rows[len(got.rows)-1]; help != " ↑/↓ navigate • enter accept • esc cancel" {
+	if help := got.rows[len(got.rows)-1]; help != " ↑/↓ navigate • enter accept • tab scope • esc cancel" {
 		t.Errorf("help %q", help)
 	}
 }
 
 func TestKeysOfAMessageMakeOneFrame(t *testing.T) {
 	// Typed fast: g, i, t, down and space in one message
-	f := run(t, New(commands, history.Global, "", 80, 30), "git\x1b[B ", "l")
+	f := run(t, New(Of(commands), history.Global, "", 80, 30), "git\x1b[B ", "l")
 	if len(f) != 3 {
 		t.Fatalf("%d frames, want 3: %+v", len(f), f)
 	}
@@ -155,17 +155,17 @@ func TestKeysOfAMessageMakeOneFrame(t *testing.T) {
 }
 
 func TestAccept(t *testing.T) {
-	f := run(t, New(commands, history.Global, "make", 80, 30), "\x1b[A", "\r", "never read")
+	f := run(t, New(Of(commands), history.Global, "make", 80, 30), "\x1b[A", "\r", "never read")
 	if len(f) != 3 || f[2].end != "r" || f[2].result != "make test" || f[2].n != 2 {
 		t.Fatalf("frames %+v", f)
 	}
 	// A multi-line command comes back whole
-	f = run(t, New(commands, history.Global, "for", 80, 30), "\r")
+	f = run(t, New(Of(commands), history.Global, "for", 80, 30), "\r")
 	if f[1].result != "for f in *; do\n\techo $f\ndone" {
 		t.Errorf("result %q", f[1].result)
 	}
 	// With no candidate, the query
-	f = run(t, New(commands, history.Global, "nothing like it", 80, 30), "\r")
+	f = run(t, New(Of(commands), history.Global, "nothing like it", 80, 30), "\r")
 	if f[1].end != "r" || f[1].result != "nothing like it" {
 		t.Errorf("frame %+v", f[1])
 	}
@@ -173,7 +173,7 @@ func TestAccept(t *testing.T) {
 
 func TestCancel(t *testing.T) {
 	for _, key := range []string{"\x1b", "\x03", "\x07"} {
-		f := run(t, New(commands, history.Global, "git", 80, 30), "x", key, "never read")
+		f := run(t, New(Of(commands), history.Global, "git", 80, 30), "x", key, "never read")
 		if len(f) != 3 || f[2].end != "x" {
 			t.Errorf("%q: frames %+v", key, f)
 		}
@@ -181,7 +181,7 @@ func TestCancel(t *testing.T) {
 }
 
 func TestEndOfInput(t *testing.T) {
-	f := run(t, New(commands, history.Global, "", 80, 30), "g")
+	f := run(t, New(Of(commands), history.Global, "", 80, 30), "g")
 	if len(f) != 2 || f[1].end != "" {
 		t.Errorf("frames %+v", f)
 	}
@@ -206,7 +206,7 @@ func TestEditing(t *testing.T) {
 		{"tab in a paste", "", "\x1b[200~a\tb\x1b[201~", "a b", "3"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			f := run(t, New(commands, history.Global, tt.start, 80, 30), tt.keys)
+			f := run(t, New(Of(commands), history.Global, tt.start, 80, 30), tt.keys)
 			if got := f[len(f)-1]; got.query != tt.query || got.cursor != tt.cursor {
 				t.Errorf("query %q cursor %s, want %q %s", got.query, got.cursor, tt.query, tt.cursor)
 			}
@@ -215,7 +215,7 @@ func TestEditing(t *testing.T) {
 }
 
 func TestSelection(t *testing.T) {
-	m := New(commands, history.Global, "", 80, 30)
+	m := New(Of(commands), history.Global, "", 80, 30)
 	f := run(t, m, "\x1b[B\x1b[B", "\x10", "\x0e\x0e\x0e\x0e\x0e\x0e")
 	sel := func(fr frame) string {
 		for _, r := range fr.rows[1 : len(fr.rows)-1] {
@@ -238,7 +238,7 @@ func TestScroll(t *testing.T) {
 		many = append(many, history.Command{Text: fmt.Sprintf("cmd %02d", i)})
 	}
 	// 10 lines leave 6 rows for candidates
-	f := run(t, New(many, history.Global, "", 80, 10), strings.Repeat("\x1b[B", 8))
+	f := run(t, New(Of(many), history.Global, "", 80, 10), strings.Repeat("\x1b[B", 8))
 	g := texts(f[1].rows)
 	if len(g) != 6 || g[0] != "cmd 03" || g[5] != "cmd 08" {
 		t.Errorf("rows %q", g)
@@ -246,12 +246,12 @@ func TestScroll(t *testing.T) {
 }
 
 func TestUnknownInScope(t *testing.T) {
-	f := run(t, New(commands, history.Dir, "", 80, 30))
+	f := run(t, New(Of(commands), history.Dir, "", 80, 30))
 	// make test has no record: dimmed in dir, not in global
 	if !strings.Contains(strings.Join(f[0].hl, "\n"), lkUnknown.zle()) {
 		t.Errorf("no dimmed row in dir: %q", f[0].hl)
 	}
-	f = run(t, New(commands, history.Global, "", 80, 30))
+	f = run(t, New(Of(commands), history.Global, "", 80, 30))
 	if strings.Contains(strings.Join(f[0].hl, "\n"), lkUnknown.zle()) {
 		t.Errorf("a dimmed row in global: %q", f[0].hl)
 	}
@@ -261,7 +261,7 @@ func TestUnknownInScope(t *testing.T) {
 // regions count characters from the start of BUFFER, then POSTDISPLAY with
 // a newline before each row.
 func TestHighlight(t *testing.T) {
-	f := run(t, New(commands, history.Global, "本 echo", 80, 30))[0]
+	f := run(t, New(Of(commands), history.Global, "本 echo", 80, 30))[0]
 	all := []rune(f.query + "\n" + strings.Join(f.rows, "\n"))
 	var hits []string
 	for _, h := range f.hl {
@@ -288,11 +288,11 @@ func TestHighlight(t *testing.T) {
 
 func TestEscaped(t *testing.T) {
 	// A tab in the query and a newline in a row stay on one line each
-	f := run(t, New([]history.Command{{Text: "a\tb"}}, history.Global, "", 80, 30), "\x1b[200~x\x1b[201~")
+	f := run(t, New(Of([]history.Command{{Text: "a\tb"}}), history.Global, "", 80, 30), "\x1b[200~x\x1b[201~")
 	if f[1].query != "x" {
 		t.Errorf("query %q", f[1].query)
 	}
-	f = run(t, New([]history.Command{{Text: "a\\b"}}, history.Global, "a\\", 80, 30), "\r")
+	f = run(t, New(Of([]history.Command{{Text: "a\\b"}}), history.Global, "a\\", 80, 30), "\r")
 	if f[1].result != "a\\b" {
 		t.Errorf("result %q", f[1].result)
 	}
@@ -308,7 +308,7 @@ func TestClip(t *testing.T) {
 		// Skin tones and a decomposed が
 		strings.Repeat("👍🏽か\u3099", 20),
 	} {
-		f := run(t, New([]history.Command{{Text: text}}, history.Global, "", 20, 30))[0]
+		f := run(t, New(Of([]history.Command{{Text: text}}), history.Global, "", 20, 30))[0]
 		for _, r := range f.rows {
 			// Each character counted on its own, as ZLE does
 			w := 0
@@ -331,7 +331,7 @@ func TestClip(t *testing.T) {
 func TestSplitEscape(t *testing.T) {
 	// An arrow sent in two messages moves the selection and types nothing
 	for _, parts := range [][]string{{"\x1b[", "B"}, {"\x1b[1;", "2B"}, {"\x1bO", "B"}} {
-		f := run(t, New(commands, history.Global, "", 80, 30), parts...)
+		f := run(t, New(Of(commands), history.Global, "", 80, 30), parts...)
 		last := f[len(f)-1]
 		if last.query != "" {
 			t.Errorf("%q: typed %q", parts, last.query)
@@ -343,19 +343,19 @@ func TestSplitEscape(t *testing.T) {
 	}
 	// The end of a paste split right after its ESC still ends the paste,
 	// and the Enter after it accepts
-	f := run(t, New(commands, history.Global, "", 80, 30), "\x1b[200~make\x1b", "[201~\r")
+	f := run(t, New(Of(commands), history.Global, "", 80, 30), "\x1b[200~make\x1b", "[201~\r")
 	if last := f[len(f)-1]; last.end != "r" || last.result != "make test" {
 		t.Errorf("split paste end: %+v", last)
 	}
 	// A lone ESC still cancels at once
-	if f := run(t, New(commands, history.Global, "", 80, 30), "\x1b", "never read"); f[1].end != "x" {
+	if f := run(t, New(Of(commands), history.Global, "", 80, 30), "\x1b", "never read"); f[1].end != "x" {
 		t.Errorf("frames %+v", f)
 	}
 }
 
 func TestBadMessageGetsAFrame(t *testing.T) {
 	var out strings.Builder
-	if err := Run(strings.NewReader("1 zz\n2 0\n"), &out, New(commands, history.Global, "", 80, 30)); err != nil {
+	if err := Run(strings.NewReader("1 zz\n2 0\n"), &out, New(Of(commands), history.Global, "", 80, 30)); err != nil {
 		t.Fatal(err)
 	}
 	if f := parse(t, out.String()); len(f) != 3 || f[1].n != 1 || f[2].n != 2 {
@@ -386,8 +386,46 @@ func BenchmarkPaste(b *testing.B) {
 	paste := "1 " + hex.EncodeToString([]byte("\x1b[200~"+strings.Repeat("x", 1000)+"\x1b[201~")) + "\n"
 	for b.Loop() {
 		var out strings.Builder
-		if err := Run(strings.NewReader(paste), &out, New(all, history.Global, "", 80, 30)); err != nil {
+		if err := Run(strings.NewReader(paste), &out, New(Of(all), history.Global, "", 80, 30)); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestScope(t *testing.T) {
+	lists := map[history.Scope][]history.Command{
+		history.Global: {{Text: "git status", InScope: true}, {Text: "make test", InScope: true}, {Text: "ls"}},
+		history.Dir:    {{Text: "make test", InScope: true}, {Text: "ls"}},
+		history.Repo:   {{Text: "git status", InScope: true}, {Text: "make test", InScope: true}, {Text: "ls"}},
+	}
+	in := func(s history.Scope) []history.Command { return lists[s] }
+	f := run(t, New(in, history.Global, "", 80, 30), "\t", "s", "\t", "\t", "\x1b[Z")
+	for i, want := range []struct {
+		scope string
+		rows  []string
+	}{
+		{"global", []string{"git status", "make test", "ls"}},
+		{"dir", []string{"make test", "ls"}},
+		// The query stays as the scope changes
+		{"dir", []string{"make test", "ls"}},
+		{"repo", []string{"git status", "make test", "ls"}},
+		{"global", []string{"git status", "make test", "ls"}},
+		// shift+tab goes back
+		{"repo", []string{"git status", "make test", "ls"}},
+	} {
+		if !strings.HasSuffix(f[i].rows[0], "· "+want.scope) {
+			t.Errorf("frame %d title %q, want scope %s", i, f[i].rows[0], want.scope)
+		}
+		if g := texts(f[i].rows); strings.Join(g, "|") != strings.Join(want.rows, "|") {
+			t.Errorf("frame %d candidates %q, want %q", i, g, want.rows)
+		}
+	}
+	if f[5].query != "s" {
+		t.Errorf("query %q after the scopes changed", f[5].query)
+	}
+	// Enter takes the selected one of the scope
+	f = run(t, New(in, history.Global, "", 80, 30), "\t\r")
+	if f[1].result != "make test" {
+		t.Errorf("accepted %q in dir", f[1].result)
 	}
 }

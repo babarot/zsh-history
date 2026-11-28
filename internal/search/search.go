@@ -20,6 +20,8 @@ const maxRows = 20
 // Model is the search. Update changes it in place, so that the frame for a
 // message shows every key the message held.
 type Model struct {
+	// in gives the candidates of a scope
+	in      func(history.Scope) []history.Command
 	all     []history.Command
 	scope   history.Scope
 	query   []rune
@@ -41,10 +43,11 @@ type Model struct {
 	accepted bool
 }
 
-// New is a search over commands, the candidates of scope, starting with
-// query, for a terminal of the given size.
-func New(commands []history.Command, scope history.Scope, query string, columns, lines int) *Model {
-	m := &Model{all: commands, scope: scope, query: []rune(query), width: columns}
+// New is a search starting in scope with query, for a terminal of the given
+// size. in gives the candidates of each scope, newest first, as
+// history.History.In does; Tab goes through the scopes.
+func New(in func(history.Scope) []history.Command, scope history.Scope, query string, columns, lines int) *Model {
+	m := &Model{in: in, scope: scope, all: in(scope), query: []rune(query), width: columns}
 	m.pos = len(m.query)
 	m.stale = true
 	// The prompt line, the title and the help take three rows, and one is
@@ -55,6 +58,12 @@ func New(commands []history.Command, scope history.Scope, query string, columns,
 	}
 	m.match()
 	return m
+}
+
+// Of is the candidates of commands, the same in every scope: for a search
+// over one list.
+func Of(commands []history.Command) func(history.Scope) []history.Command {
+	return func(history.Scope) []history.Command { return commands }
 }
 
 // Done reports whether the search has ended, and with what: the command
@@ -125,6 +134,10 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		if len(m.matches) > 0 {
 			m.result = m.matches[m.sel].Text
 		}
+	case "tab":
+		m.setScope(history.Scopes[(slices.Index(history.Scopes, m.scope)+1)%len(history.Scopes)])
+	case "shift+tab":
+		m.setScope(history.Scopes[(slices.Index(history.Scopes, m.scope)+len(history.Scopes)-1)%len(history.Scopes)])
 	case "up", "ctrl+p":
 		m.sel = max(0, m.sel-1)
 	case "down", "ctrl+n":
@@ -173,6 +186,13 @@ func (m *Model) key(k tea.KeyPressMsg) {
 	default:
 		m.insert(k.Text)
 	}
+}
+
+// setScope makes the candidates those of scope, matched to the query.
+func (m *Model) setScope(scope history.Scope) {
+	m.scope = scope
+	m.all = m.in(scope)
+	m.filter()
 }
 
 // insert puts text into the query at the cursor. Control characters, which
