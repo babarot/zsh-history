@@ -1,2 +1,3 @@
-zhist
-zsh-history
+/zhist
+/dist/
+coverage.out
