@@ -71,7 +71,6 @@ type Theme struct {
 	Title     string // zhist in the title
 	Bar       string // the bar of the selected row
 	CursorRow string // its background; "" for none
-	Heading   string // the day over the commands run on it
 	Desc      string // counts, times, places, commands with no record
 	Dim       string // the scopes not in use, and — for no record
 	Scope     string // the scope in use
@@ -94,7 +93,7 @@ var themes = map[string]Theme{
 	// https://github.com/folke/tokyonight.nvim, night
 	"tokyonight": {
 		Title: "#7AA2F7", Bar: "#7AA2F7", CursorRow: "#283457",
-		Heading: "#A9B1D6", Desc: "#737AA2", Dim: "#3B4261", Scope: "#BB9AF7", Rule: "#3B4261", Arrow: "#7DCFFF",
+		Desc: "#737AA2", Dim: "#3B4261", Scope: "#BB9AF7", Rule: "#3B4261", Arrow: "#7DCFFF",
 		HelpKey: "#737AA2", HelpDesc: "#545C7E", Sep: "#3B4261", Name: "#C0CAF5", Failure: "#F7768E",
 		MatchColor: style{fg: "#FF9E64", bold: true}, MatchBg: style{fg: "#E0AF68", bg: "#3D3424", bold: true},
 		Syntax: Syntax{kCommand: "#7DCFFF", kArg: "#C0CAF5", kFlag: "#E0AF68", kString: "#9ECE6A", kVar: "#BB9AF7", kOp: "#89DDFF", kPath: "#C0CAF5", kNumber: "#FF9E64", kPlain: "#A9B1D6"},
@@ -102,7 +101,7 @@ var themes = map[string]Theme{
 	// https://catppuccin.com/palette, mocha
 	"catppuccin": {
 		Title: "#CBA6F7", Bar: "#CBA6F7", CursorRow: "#313244",
-		Heading: "#BAC2DE", Desc: "#7F849C", Dim: "#45475A", Scope: "#89B4FA", Rule: "#45475A", Arrow: "#F5C2E7",
+		Desc: "#7F849C", Dim: "#45475A", Scope: "#89B4FA", Rule: "#45475A", Arrow: "#F5C2E7",
 		HelpKey: "#7F849C", HelpDesc: "#585B70", Sep: "#45475A", Name: "#CDD6F4", Failure: "#F38BA8",
 		MatchColor: style{fg: "#FAB387", bold: true}, MatchBg: style{fg: "#F9E2AF", bg: "#4A4548", bold: true},
 		Syntax: Syntax{kCommand: "#89B4FA", kArg: "#CDD6F4", kFlag: "#F9E2AF", kString: "#A6E3A1", kVar: "#EBA0AC", kOp: "#94E2D5", kPath: "#B4BEFE", kNumber: "#FAB387", kPlain: "#BAC2DE"},
@@ -110,7 +109,7 @@ var themes = map[string]Theme{
 	// https://draculatheme.com/contribute
 	"dracula": {
 		Title: "#BD93F9", Bar: "#FF79C6", CursorRow: "#44475A",
-		Heading: "#F8F8F2", Desc: "#6272A4", Dim: "#44475A", Scope: "#8BE9FD", Rule: "#44475A", Arrow: "#FF79C6",
+		Desc: "#6272A4", Dim: "#44475A", Scope: "#8BE9FD", Rule: "#44475A", Arrow: "#FF79C6",
 		HelpKey: "#6272A4", HelpDesc: "#4D5577", Sep: "#44475A", Name: "#F8F8F2", Failure: "#FF5555",
 		MatchColor: style{fg: "#FFB86C", bold: true}, MatchBg: style{fg: "#F1FA8C", bg: "#505447", bold: true},
 		Syntax: Syntax{kCommand: "#50FA7B", kArg: "#F8F8F2", kFlag: "#8BE9FD", kString: "#F1FA8C", kVar: "#BD93F9", kOp: "#FF79C6", kPath: "#F8F8F2", kNumber: "#FFB86C", kPlain: "#F8F8F2"},
@@ -118,7 +117,7 @@ var themes = map[string]Theme{
 	// https://www.nordtheme.com/docs/colors-and-palettes
 	"nord": {
 		Title: "#88C0D0", Bar: "#88C0D0", CursorRow: "#3B4252",
-		Heading: "#D8DEE9", Desc: "#7B88A1", Dim: "#4C566A", Scope: "#B48EAD", Rule: "#434C5E", Arrow: "#8FBCBB",
+		Desc: "#7B88A1", Dim: "#4C566A", Scope: "#B48EAD", Rule: "#434C5E", Arrow: "#8FBCBB",
 		HelpKey: "#7B88A1", HelpDesc: "#4C566A", Sep: "#434C5E", Name: "#ECEFF4", Failure: "#BF616A",
 		MatchColor: style{fg: "#D08770", bold: true}, MatchBg: style{fg: "#EBCB8B", bg: "#54524F", bold: true},
 		Syntax: Syntax{kCommand: "#88C0D0", kArg: "#D8DEE9", kFlag: "#8FBCBB", kString: "#A3BE8C", kVar: "#EBCB8B", kOp: "#81A1C1", kPath: "#E5E9F0", kNumber: "#B48EAD", kPlain: "#D8DEE9"},
@@ -126,7 +125,7 @@ var themes = map[string]Theme{
 	// https://github.com/morhetz/gruvbox, dark
 	"gruvbox": {
 		Title: "#FE8019", Bar: "#FABD2F", CursorRow: "#3C3836",
-		Heading: "#EBDBB2", Desc: "#928374", Dim: "#504945", Scope: "#83A598", Rule: "#504945", Arrow: "#8EC07C",
+		Desc: "#928374", Dim: "#504945", Scope: "#83A598", Rule: "#504945", Arrow: "#8EC07C",
 		HelpKey: "#928374", HelpDesc: "#665C54", Sep: "#504945", Name: "#EBDBB2", Failure: "#FB4934",
 		MatchColor: style{fg: "#FE8019", bold: true}, MatchBg: style{fg: "#FABD2F", bg: "#524629", bold: true},
 		Syntax: Syntax{kCommand: "#8EC07C", kArg: "#EBDBB2", kFlag: "#FE8019", kString: "#B8BB26", kVar: "#83A598", kOp: "#FB4934", kPath: "#D5C4A1", kNumber: "#D3869B", kPlain: "#EBDBB2"},
