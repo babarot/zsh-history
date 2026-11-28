@@ -89,6 +89,9 @@ func readMessages(in io.Reader, send func(tea.Msg)) {
 	// The start of an escape sequence a message ended in, which the widget
 	// sent before its rest came, goes before the next message
 	var pending []byte
+	// Within a paste, a lone ESC at the end may be the start of its end,
+	// \e[201~, whose rest the next message brings
+	inPaste := false
 	for sc.Scan() {
 		num, data, _ := strings.Cut(sc.Text(), " ")
 		n, err := strconv.Atoi(num)
@@ -107,9 +110,19 @@ func readMessages(in io.Reader, send func(tea.Msg)) {
 			buf, pending = buf[:i], append([]byte(nil), buf[i:]...)
 		}
 		for len(buf) > 0 {
+			if inPaste && len(buf) == 1 && buf[0] == 0x1b {
+				pending = append(buf[:0:0], buf...)
+				break
+			}
 			k, ev := dec.Decode(buf)
 			if k <= 0 {
 				break
+			}
+			switch ev.(type) {
+			case uv.PasteStartEvent:
+				inPaste = true
+			case uv.PasteEndEvent:
+				inPaste = false
 			}
 			if msg := translate(ev); msg != nil {
 				send(msg)
@@ -122,7 +135,8 @@ func readMessages(in io.Reader, send func(tea.Msg)) {
 
 // unfinished is where an escape sequence that buf ends in starts, when it
 // is a CSI or SS3 without its final byte, or -1. A lone ESC is the escape
-// key, finished.
+// key, finished; within a paste, where no key is, the loop that decodes
+// keeps it.
 func unfinished(buf []byte) int {
 	i := bytes.LastIndexByte(buf, 0x1b)
 	if i < 0 || i == len(buf)-1 {

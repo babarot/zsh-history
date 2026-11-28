@@ -30,6 +30,10 @@ type Model struct {
 	width   int
 	rows    int
 	pasting bool
+	// stale is set when the query changed since the candidates were
+	// matched: a paste is a key per character, and matching once per
+	// message instead of per key keeps a long paste in a large history fast
+	stale bool
 
 	done   bool
 	result string
@@ -42,13 +46,14 @@ type Model struct {
 func New(commands []history.Command, scope history.Scope, query string, columns, lines int) *Model {
 	m := &Model{all: commands, scope: scope, query: []rune(query), width: columns}
 	m.pos = len(m.query)
+	m.stale = true
 	// The prompt line, the title and the help take three rows, and one is
 	// left for a prompt of two lines
 	m.rows = maxRows
 	if lines > 0 {
 		m.rows = min(maxRows, max(1, lines-4))
 	}
-	m.filter()
+	m.match()
 	return m
 }
 
@@ -58,7 +63,16 @@ func (m *Model) Done() (result string, accepted, done bool) {
 	return m.result, m.accepted, m.done
 }
 
-func (m *Model) filter() {
+// filter marks the candidates for matching again, before they are next
+// used.
+func (m *Model) filter() { m.stale = true }
+
+// match matches the candidates to the query, when it changed.
+func (m *Model) match() {
+	if !m.stale {
+		return
+	}
+	m.stale = false
 	m.matches = history.Match(m.all, string(m.query))
 	m.sel, m.top = 0, 0
 }
@@ -96,6 +110,11 @@ func (m *Model) key(k tea.KeyPressMsg) {
 			m.insert(k.Text)
 		}
 		return
+	}
+	switch k.String() {
+	case "esc", "ctrl+c", "ctrl+g", "enter", "ctrl+j", "up", "ctrl+p", "down", "ctrl+n", "pgup", "pgdown":
+		// Keys that use the candidates see them matched to the query
+		m.match()
 	}
 	switch k.String() {
 	case "esc", "ctrl+c", "ctrl+g":
