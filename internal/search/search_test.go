@@ -523,3 +523,12 @@ func TestNoticeStays(t *testing.T) {
 		}
 	}
 }
+
+func TestNoticeLeavesScope(t *testing.T) {
+	m := New(Of(commands), history.Global, "", 80, 30)
+	m.SetNotice("config.yaml: ui.theme: unknown value \"solarized\" (catppuccin, dracula, gruvbox, nord, tokyonight)")
+	title := run(t, m)[0].rows[0]
+	if !strings.HasSuffix(title, "scope: global") || !strings.Contains(title, "config.yaml: ui.theme") || !strings.Contains(title, "…") {
+		t.Errorf("%q", title)
+	}
+}

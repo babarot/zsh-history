@@ -179,11 +179,12 @@ func (m *Model) title(w int) []seg {
 	if m.hidden > 0 {
 		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
 	}
+	var notes []seg
 	if m.notice != "" {
-		left = append(left, seg{"  " + m.notice, fg(m.th().Failure)})
+		notes = append(notes, seg{"  " + m.notice, fg(m.th().Failure)})
 	}
 	if m.failure != "" {
-		left = append(left, seg{"  " + m.failure, fg(m.th().Failure)})
+		notes = append(notes, seg{"  " + m.failure, fg(m.th().Failure)})
 	}
 	var right []seg
 	switch m.scope {
@@ -209,6 +210,10 @@ func (m *Model) title(w int) []seg {
 		}
 	} else {
 		right = append(right, seg{"scope: ", fg(m.th().Desc)}, seg{m.scope.String(), style{fg: m.th().Scope, bold: true}})
+	}
+	// The notes take what the scope leaves, so that it stays in view
+	if room := w - width(left) - width(right) - 2; len(notes) > 0 && room > 4 {
+		left = append(left, clip(notes, room)...)
 	}
 	return spread(left, right, w)
 }
