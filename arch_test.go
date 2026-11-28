@@ -27,8 +27,9 @@ var layers = []layer{
 	{"internal/hash", 0, nil, nil, "The hash of a command's text, the same in Go and in zsh"},
 	{"internal/histfile", 0, nil, nil, "The commands in $HISTFILE, read as zsh reads them back"},
 	{"internal/records", 0, nil, nil, "The records of where each command was run and which are hidden"},
+	{"internal/zsh", 0, nil, nil, "The zsh code zhist init zsh prints"},
 	{"internal/history", 1, []string{"internal/hash", "internal/records"}, nil, "The commands of $HISTFILE with their records, narrowed to a scope and a query"},
-	{"internal/app", 2, []string{"internal/histfile", "internal/history", "internal/records", "internal/version"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
+	{"internal/app", 2, []string{"internal/histfile", "internal/history", "internal/records", "internal/version", "internal/zsh"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
 	{"", 3, []string{"internal/app"}, nil, "Calls app.Run"},
 }
 
