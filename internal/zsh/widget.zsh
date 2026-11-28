@@ -37,10 +37,19 @@ _zhist_unescape() {
 # the input or at that time, or when ^C was pressed. read -t would limit
 # only the wait for the first byte, so a zhist that stopped mid-line would
 # keep the shell waiting; sysread waits for what comes, up to the time.
+# _zhist_rbuf holds what came after the last newline; the whole lines
+# before it are split once into _zhist_lines, read from _zhist_li on, since
+# cutting a line at a time off a long buffer copies it for each line
 typeset -g _zhist_rbuf=
+typeset -ga _zhist_lines
+typeset -gi _zhist_li=1
 _zhist_readline() {
   local fd=$1 chunk
   local -F left
+  if (( _zhist_li <= $#_zhist_lines )); then
+    REPLY=$_zhist_lines[_zhist_li++]
+    return 0
+  fi
   while [[ $_zhist_rbuf != *$'\n'* ]]; do
     (( left = $2 - EPOCHREALTIME ))
     (( left > 0 && ! interrupted )) || return 1
@@ -59,8 +68,10 @@ _zhist_readline() {
       (*) return 1 ;;
     esac
   done
-  REPLY=${_zhist_rbuf%%$'\n'*}
-  _zhist_rbuf=${_zhist_rbuf#*$'\n'}
+  _zhist_lines=("${(@ps:\n:)${_zhist_rbuf%$'\n'*}}")
+  _zhist_rbuf=${_zhist_rbuf##*$'\n'}
+  REPLY=$_zhist_lines[1]
+  _zhist_li=2
   return 0
 }
 
@@ -113,6 +124,7 @@ _zhist_search() {
   local -i origcursor=$CURSOR
   local -i in=-1 out=-1 pid=0 n=0 interrupted=0 rc=0 pasting=0
   typeset -g _zhist_result= _zhist_rbuf=
+  _zhist_lines=() _zhist_li=1
   if (( ! $+commands[zhist] )); then
     zle -M "zhist: not found in PATH"
     return 1

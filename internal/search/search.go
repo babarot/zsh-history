@@ -74,7 +74,9 @@ func New(in func(history.Scope) []history.Command, scope history.Scope, query st
 	return m
 }
 
-// SetLook sets how the search looks. A field left empty keeps the default.
+// SetLook sets how the search looks. A string it does not know keeps the
+// default; the bools are taken as they are, so a config should start from
+// DefaultLook and set what it holds.
 func (m *Model) SetLook(l Look) {
 	d := DefaultLook
 	if _, ok := syntaxes[l.Syntax]; ok {

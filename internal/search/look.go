@@ -275,17 +275,30 @@ func (m *Model) candidate(i, w int) []seg {
 		bar = "▎"
 	}
 	lead := []seg{{bar, on(fg(lkCursor))}, {"  ", on(style{})}}
+	// The right column takes what the command leaves: the place shrinks to
+	// a third of the row and goes first when the command would get fewer
+	// than minBody columns, then the time
+	const minBody = 20
+	fits := func(right []seg) bool {
+		return len(right) == 0 || w-width(lead)-width(right)-3 >= minBody
+	}
 	var right []seg
 	if m.look.Meta != "none" {
 		switch {
 		case c.Last != 0:
-			t := fmt.Sprintf("%3s", ago(m.now().Unix()-c.Last))
+			t := seg{fmt.Sprintf("%3s", ago(m.now().Unix()-c.Last)), on(fg(lkDesc))}
 			if m.look.Meta == "place" && m.scope != history.Dir && c.Where != "" {
-				right = []seg{{shortPath(m.display(c.Where), 26), on(fg(lkDesc))}, {"  ", on(style{})}}
+				p := shortPath(m.display(c.Where), min(26, w/3))
+				right = []seg{{p, on(fg(lkDesc))}, {"  ", on(style{})}, t}
 			}
-			right = append(right, seg{t, on(fg(lkDesc))})
+			if right == nil || !fits(right) {
+				right = []seg{t}
+			}
 		case m.scope != history.Global:
 			right = []seg{{"—", on(fg(lkDim))}}
+		}
+		if !fits(right) {
+			right = nil
 		}
 	}
 	room := w - width(lead) - width(right) - 1
@@ -381,6 +394,9 @@ func (m *Model) display(dir string) string {
 
 // shortPath is p in w columns at most, its end kept: …/acme/rocket.
 func shortPath(p string, w int) string {
+	// As commands are: ZLE would draw a combining mark of a name in NFD,
+	// as macOS makes, as <3099>, wider than counted
+	p = printable(p)
 	if cells(p) <= w {
 		return p
 	}

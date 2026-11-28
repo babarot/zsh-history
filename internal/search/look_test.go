@@ -235,3 +235,37 @@ func TestKeepsSelectedInView(t *testing.T) {
 		}
 	}
 }
+
+// TestNarrowKeepsCommand checks that on a narrow screen the right column
+// gives way, so that the command can still be read.
+func TestNarrowKeepsCommand(t *testing.T) {
+	for _, w := range []int{30, 40, 50} {
+		m := lookModel(t, history.Repo, DefaultLook, "")
+		m.width = w
+		for _, r := range m.layout() {
+			p := plain(r)
+			if strings.Contains(p, "go test") && !strings.Contains(p, "go test ./...") && w >= 40 {
+				t.Errorf("width %d: %q", w, p)
+			}
+		}
+		found := false
+		for _, r := range m.layout() {
+			if strings.Contains(plain(r), "git status") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("width %d: git status cut off", w)
+		}
+	}
+}
+
+// TestShortPathPrintable checks that a path in NFD, as macOS makes, loses
+// its combining marks, which ZLE would draw wider than counted.
+func TestShortPathPrintable(t *testing.T) {
+	nfd := "/home/u/ドキュメント" // ドキュメント with a combining mark
+	got := shortPath(nfd, 40)
+	if strings.ContainsRune(got, '゙') || !strings.Contains(got, "ドキュメント") {
+		t.Errorf("shortPath(%q) = %q", nfd, got)
+	}
+}
