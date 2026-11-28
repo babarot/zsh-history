@@ -105,13 +105,33 @@ func run(t *testing.T, m *Model, keys ...string) []frame {
 	return parse(t, out.String())
 }
 
+// texts are the commands of the candidate rows, between the title and the
+// help: without the bar, the headings, the blank rows and the right column.
 func texts(rows []string) []string {
-	// The candidates are the rows between the title and the help
 	var out []string
 	for _, r := range rows[1 : len(rows)-1] {
-		out = append(out, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(r), "│")))
+		t := strings.TrimSpace(r)
+		if t == "" || strings.HasPrefix(t, "──") {
+			continue
+		}
+		t = strings.TrimSpace(strings.TrimPrefix(t, "▎"))
+		// The right column, apart from the command by three blanks or more
+		if i := strings.Index(t, "   "); i >= 0 {
+			t = t[:i]
+		}
+		out = append(out, strings.TrimSuffix(strings.TrimSpace(t), " —"))
 	}
 	return out
+}
+
+// selected is the command of the selected row.
+func selected(rows []string) string {
+	for _, r := range rows[1 : len(rows)-1] {
+		if strings.HasPrefix(r, "▎") {
+			return texts([]string{"", r, ""})[0]
+		}
+	}
+	return ""
 }
 
 func TestFirstFrame(t *testing.T) {
@@ -123,18 +143,22 @@ func TestFirstFrame(t *testing.T) {
 	if got.query != "" || got.cursor != "0" {
 		t.Errorf("query %q cursor %s", got.query, got.cursor)
 	}
-	if want := "  History   1/5 · global"; got.rows[0] != want {
-		t.Errorf("title %q, want %q", got.rows[0], want)
+	if !strings.HasPrefix(got.rows[0], " zhist  5 of 5 ") || !strings.HasSuffix(got.rows[0], "scope: global") {
+		t.Errorf("title %q", got.rows[0])
 	}
 	want := []string{"git status", "git log --oneline", "make test", "echo 日本語", "for f in *; do⏎ echo $f⏎done"}
 	if g := texts(got.rows); strings.Join(g, "|") != strings.Join(want, "|") {
 		t.Errorf("candidates %q, want %q", g, want)
 	}
-	if !strings.HasPrefix(got.rows[1], " │ git status") {
+	if selected(got.rows) != "git status" {
 		t.Errorf("the first is not selected: %q", got.rows[1])
 	}
-	if help := got.rows[len(got.rows)-1]; help != " ↑/↓ navigate • enter accept • tab scope • esc cancel" {
+	if help := got.rows[len(got.rows)-1]; !strings.HasPrefix(help, "  ↑/↓ select • enter accept • tab scope • esc cancel ") || !strings.HasSuffix(help, "1/5") {
 		t.Errorf("help %q", help)
+	}
+	// Rows up to the height, so that the help stays where it is
+	if len(got.rows) != 1+maxRows+1 {
+		t.Errorf("%d rows", len(got.rows))
 	}
 }
 
@@ -148,8 +172,8 @@ func TestKeysOfAMessageMakeOneFrame(t *testing.T) {
 		t.Errorf("frame 1: n %d query %q cursor %s", f[1].n, f[1].query, f[1].cursor)
 	}
 	// The down was before the space, which filtered again
-	if !strings.HasPrefix(f[1].rows[1], " │ git status") {
-		t.Errorf("frame 1 selects %q", f[1].rows[1])
+	if selected(f[1].rows) != "git status" {
+		t.Errorf("frame 1 selects %q", selected(f[1].rows))
 	}
 	if g := texts(f[2].rows); len(g) != 1 || g[0] != "git log --oneline" {
 		t.Errorf("frame 2 candidates %q", g)
@@ -219,14 +243,7 @@ func TestEditing(t *testing.T) {
 func TestSelection(t *testing.T) {
 	m := New(Of(commands), history.Global, "", 80, 30)
 	f := run(t, m, "\x1b[B\x1b[B", "\x10", "\x0e\x0e\x0e\x0e\x0e\x0e")
-	sel := func(fr frame) string {
-		for _, r := range fr.rows[1 : len(fr.rows)-1] {
-			if text, ok := strings.CutPrefix(r, " │ "); ok {
-				return text
-			}
-		}
-		return ""
-	}
+	sel := func(fr frame) string { return selected(fr.rows) }
 	for i, want := range []string{"git status", "make test", "git log --oneline", "for f in *; do⏎ echo $f⏎done"} {
 		if got := sel(f[i]); got != want {
 			t.Errorf("frame %d selects %q, want %q", i, got, want)
@@ -250,12 +267,13 @@ func TestScroll(t *testing.T) {
 func TestUnknownInScope(t *testing.T) {
 	f := run(t, New(Of(commands), history.Dir, "", 80, 30))
 	// make test has no record: dimmed in dir, not in global
-	if !strings.Contains(strings.Join(f[0].hl, "\n"), lkUnknown.zle()) {
-		t.Errorf("no dimmed row in dir: %q", f[0].hl)
+	// make test has no record: dimmed, after a dash, in dir; not in global
+	if !strings.Contains(strings.Join(f[0].rows, "\n"), "make test") || !strings.Contains(strings.Join(f[0].rows, "\n"), "—") {
+		t.Errorf("no row of no record in dir: %q", f[0].rows)
 	}
 	f = run(t, New(Of(commands), history.Global, "", 80, 30))
-	if strings.Contains(strings.Join(f[0].hl, "\n"), lkUnknown.zle()) {
-		t.Errorf("a dimmed row in global: %q", f[0].hl)
+	if strings.Contains(strings.Join(f[0].rows, "\n"), "—") {
+		t.Errorf("a row of no record in global: %q", f[0].rows)
 	}
 }
 
@@ -275,15 +293,15 @@ func TestHighlight(t *testing.T) {
 		if start < 0 || end > len(all) || start >= end {
 			t.Fatalf("region %q out of %d characters", h, len(all))
 		}
-		if strings.Contains(st, "underline") {
+		if strings.Contains(st, "bg="+lkMatchBg.bg) {
 			hits = append(hits, string(all[start:end]))
 		}
 	}
 	if strings.Join(hits, "|") != "echo|本" {
-		t.Errorf("underlined %q, want echo and 本", hits)
+		t.Errorf("matched %q, want echo and 本", hits)
 	}
 	q := len([]rune(f.query))
-	if got := string(all[q+1 : q+11]); got != "  History " {
+	if got := string(all[q+1 : q+7]); got != " zhist" {
 		t.Errorf("POSTDISPLAY starts %q", got)
 	}
 }
@@ -324,7 +342,7 @@ func TestClip(t *testing.T) {
 				t.Errorf("row %q is %d columns", r, w)
 			}
 		}
-		if !strings.HasSuffix(f.rows[1], "…") {
+		if !strings.HasSuffix(strings.TrimRight(f.rows[1], " "), "…") {
 			t.Errorf("row %q is not marked as cut", f.rows[1])
 		}
 	}
@@ -339,7 +357,7 @@ func TestSplitEscape(t *testing.T) {
 			t.Errorf("%q: typed %q", parts, last.query)
 		}
 		// shift+down is no key of the search; down moves
-		if parts[1] == "B" && !strings.HasPrefix(last.rows[2], " │ ") {
+		if parts[1] == "B" && !strings.HasPrefix(last.rows[2], "▎") {
 			t.Errorf("%q: rows %q", parts, last.rows[1:3])
 		}
 	}
@@ -415,7 +433,7 @@ func TestScope(t *testing.T) {
 		// shift+tab goes back
 		{"repo", []string{"git status", "make test", "ls"}},
 	} {
-		if !strings.HasSuffix(f[i].rows[0], "· "+want.scope) {
+		if !strings.HasSuffix(f[i].rows[0], "scope: "+want.scope) {
 			t.Errorf("frame %d title %q, want scope %s", i, f[i].rows[0], want.scope)
 		}
 		if g := texts(f[i].rows); strings.Join(g, "|") != strings.Join(want.rows, "|") {
@@ -448,16 +466,16 @@ func TestHideKey(t *testing.T) {
 	}, 4)
 	// Down to b, hide it: the selection stays at that place, now c; c fails
 	f := run(t, m, "\x1b[B", "\x04", "\x04")
-	if g := texts(f[2].rows); strings.Join(g, "|") != "a|c" || !strings.HasPrefix(f[2].rows[2], " │ ") {
+	if g := texts(f[2].rows); strings.Join(g, "|") != "a|c" || !strings.HasPrefix(f[2].rows[2], "▎") {
 		t.Errorf("after hiding: %q", f[2].rows)
 	}
-	if !strings.Contains(f[2].rows[0], "· 5 hidden") || !strings.Contains(f[0].rows[0], "· 4 hidden") {
+	if !strings.Contains(f[2].rows[0], "⋅ 5 hidden") || !strings.Contains(f[0].rows[0], "⋅ 4 hidden") {
 		t.Errorf("titles %q, %q", f[0].rows[0], f[2].rows[0])
 	}
 	if !strings.Contains(f[3].rows[0], "not hidden: locked") || len(texts(f[3].rows)) != 2 {
 		t.Errorf("a failed hide: %q", f[3].rows)
 	}
-	if !strings.Contains(f[0].rows[len(f[0].rows)-1], "ctrl+d hide") {
+	if !strings.Contains(f[0].rows[len(f[0].rows)-1], "^d hide") {
 		t.Errorf("help %q", f[0].rows[len(f[0].rows)-1])
 	}
 	// Without OnHide, ctrl+d does nothing

@@ -10,10 +10,18 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
+
+// Command is a command in a HISTFILE and when it started, in Unix seconds,
+// from the prefix extended_history writes; 0 without it.
+type Command struct {
+	Text string
+	Time int64
+}
 
 // Read is the commands in the HISTFILE at path, newest first, each text once.
 func Read(path string) ([]string, error) {
@@ -24,15 +32,35 @@ func Read(path string) ([]string, error) {
 	return Parse(data), nil
 }
 
+// ReadTimed is Read with when each command last started.
+func ReadTimed(path string) ([]Command, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTimed(data), nil
+}
+
 // Parse is the commands in the content of a HISTFILE, newest first, each
 // text once: where a text is in it more than once, its last place counts.
 func Parse(data []byte) []string {
+	timed := ParseTimed(data)
+	out := make([]string, len(timed))
+	for i, c := range timed {
+		out[i] = c.Text
+	}
+	return out
+}
+
+// ParseTimed is Parse with when each command last started: the time of its
+// last place.
+func ParseTimed(data []byte) []Command {
 	all := commands(data)
 	seen := make(map[string]bool, len(all))
-	out := make([]string, 0, len(all))
+	out := make([]Command, 0, len(all))
 	for _, c := range slices.Backward(all) {
-		if !seen[c] {
-			seen[c] = true
+		if !seen[c.Text] {
+			seen[c.Text] = true
 			out = append(out, c)
 		}
 	}
@@ -50,15 +78,16 @@ func Parse(data []byte) []string {
 //     that its last line does not end in a backslash
 //   - metafied: a byte zsh uses itself (0x83 and up, and NUL) as 0x83 and
 //     the byte XOR 0x20
-func commands(data []byte) []string {
+func commands(data []byte) []Command {
 	lines := bytes.Split(data, []byte{'\n'})
 	ended := len(lines) > 0 && len(lines[len(lines)-1]) == 0
 	if ended {
 		lines = lines[:len(lines)-1]
 	}
-	var out []string
+	var out []Command
 	for i := 0; i < len(lines); i++ {
-		cmd := append([]byte(nil), stripExtended(lines[i])...)
+		first, start := stripExtended(lines[i])
+		cmd := append([]byte(nil), first...)
 		// A continued line goes on as it is: what looks like the prefix in
 		// it is part of the command
 		for bytes.HasSuffix(cmd, []byte{'\\'}) && i+1 < len(lines) {
@@ -75,23 +104,24 @@ func commands(data []byte) []string {
 			cmd = cmd[:len(cmd)-1]
 		}
 		if len(cmd) > 0 {
-			out = append(out, string(unmetafy(cmd)))
+			out = append(out, Command{Text: string(unmetafy(cmd)), Time: start})
 		}
 	}
 	return out
 }
 
 // stripExtended is line without the ": <start>:<elapsed>;" of
-// extended_history, or without the backslash before a colon that starts it
-// when it has none.
-func stripExtended(line []byte) []byte {
+// extended_history, and start; or without the backslash before a colon that
+// starts it when it has none, and 0.
+func stripExtended(line []byte) ([]byte, int64) {
 	if rest, ok := bytes.CutPrefix(line, []byte(`\:`)); ok {
-		return append([]byte{':'}, rest...)
+		return append([]byte{':'}, rest...), 0
 	}
 	rest, ok := bytes.CutPrefix(line, []byte(": "))
 	if !ok {
-		return line
+		return line, 0
 	}
+	var start int64
 	for _, sep := range []byte{':', ';'} {
 		// The elapsed time is negative when the clock went back
 		if sep == ';' && len(rest) > 0 && rest[0] == '-' {
@@ -102,11 +132,14 @@ func stripExtended(line []byte) []byte {
 			n++
 		}
 		if n == 0 || n == len(rest) || rest[n] != sep {
-			return line
+			return line, 0
+		}
+		if sep == ':' {
+			start, _ = strconv.ParseInt(string(rest[:n]), 10, 64)
 		}
 		rest = rest[n+1:]
 	}
-	return rest
+	return rest, start
 }
 
 // endsInBackslashAndSpaces reports whether cmd ends in a backslash and one

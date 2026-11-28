@@ -344,3 +344,24 @@ func TestReadSettledWantsAQuietWholeFile(t *testing.T) {
 		t.Errorf("got %q, %v", got, err)
 	}
 }
+
+func TestParseTimed(t *testing.T) {
+	data := []byte(": 100:0;git status\n" +
+		": 200:3;for f in *; do\\\n  echo $f\\\ndone\n" +
+		"ls -la\n" +
+		": 300:-1;make\n" +
+		": 400:0;git status\n")
+	got := ParseTimed(data)
+	want := []Command{
+		{"git status", 400}, // its last place counts
+		{"make", 300},       // a negative elapsed time
+		{"ls -la", 0},       // no prefix, no time
+		{"for f in *; do\n  echo $f\ndone", 200},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v\nwant %+v", got, want)
+	}
+	if texts := Parse(data); len(texts) != 4 || texts[0] != "git status" {
+		t.Errorf("Parse %q", texts)
+	}
+}

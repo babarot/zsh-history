@@ -115,7 +115,7 @@ func load() (*history.History, error) {
 	if path == "" {
 		return nil, errors.New(EnvHistfile + " is not set: run zhist through the shell function eval \"$(zhist init zsh)\" defines")
 	}
-	commands, err := histfile.Read(path)
+	commands, err := histfile.ReadTimed(path)
 	if err != nil {
 		return nil, err
 	}
@@ -127,5 +127,9 @@ func load() (*history.History, error) {
 	if err != nil {
 		return nil, err
 	}
-	return history.New(commands, rec), nil
+	saved := make([]history.Saved, len(commands))
+	for i, c := range commands {
+		saved[i] = history.Saved{Text: c.Text, Time: c.Time}
+	}
+	return history.NewTimed(saved, rec), nil
 }

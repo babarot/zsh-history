@@ -37,10 +37,19 @@ _zhist_unescape() {
 # the input or at that time, or when ^C was pressed. read -t would limit
 # only the wait for the first byte, so a zhist that stopped mid-line would
 # keep the shell waiting; sysread waits for what comes, up to the time.
+# _zhist_rbuf holds what came after the last newline; the whole lines
+# before it are split once into _zhist_lines, read from _zhist_li on, since
+# cutting a line at a time off a long buffer copies it for each line
 typeset -g _zhist_rbuf=
+typeset -ga _zhist_lines
+typeset -gi _zhist_li=1
 _zhist_readline() {
   local fd=$1 chunk
   local -F left
+  if (( _zhist_li <= $#_zhist_lines )); then
+    REPLY=$_zhist_lines[_zhist_li++]
+    return 0
+  fi
   while [[ $_zhist_rbuf != *$'\n'* ]]; do
     (( left = $2 - EPOCHREALTIME ))
     (( left > 0 && ! interrupted )) || return 1
@@ -59,8 +68,10 @@ _zhist_readline() {
       (*) return 1 ;;
     esac
   done
-  REPLY=${_zhist_rbuf%%$'\n'*}
-  _zhist_rbuf=${_zhist_rbuf#*$'\n'}
+  _zhist_lines=("${(@ps:\n:)${_zhist_rbuf%$'\n'*}}")
+  _zhist_rbuf=${_zhist_rbuf##*$'\n'}
+  REPLY=$_zhist_lines[1]
+  _zhist_li=2
   return 0
 }
 
@@ -84,7 +95,7 @@ _zhist_apply() {
       # What this system's zsh cannot print it would show as <1f979> and
       # the like, wider than zhist counts; one character for one keeps the
       # h offsets right
-      (p) _zhist_unescape $rest; rows+=(${REPLY//[^[:print:]]/?}) ;;
+      (p) _zhist_unescape $rest; rows+=("${REPLY//[^[:print:]]/?}") ;;
       (h) hl+=("P${rest//$'\t'/ },memo=zhist") ;;
       (r) _zhist_unescape $rest; _zhist_result=$REPLY; end=r ;;
       (x) end=x ;;
@@ -106,6 +117,19 @@ _zhist_apply() {
   return 2
 }
 
+# _zhist_redraw redraws the line and the rows as one picture: the terminal
+# shows none of it until the end (synchronized output, which a terminal
+# without it ignores), and the cursor is hidden meanwhile. Otherwise the
+# cursor shows on each row as ZLE goes through them, since a move rewrites
+# two rows, a character at a time for their colors.
+_zhist_redraw() {
+  # The stderr redirection goes around: put after >$TTY, it would come too
+  # late for an error opening the terminal, as after su
+  { print -rn -- $'\e[?2026h\e[?25l' >$TTY } 2>/dev/null
+  zle -R
+  { print -rn -- $'\e[?25h\e[?2026l' >$TTY } 2>/dev/null
+}
+
 _zhist_search() {
   emulate -L zsh
   setopt localtraps no_monitor no_notify
@@ -113,6 +137,7 @@ _zhist_search() {
   local -i origcursor=$CURSOR
   local -i in=-1 out=-1 pid=0 n=0 interrupted=0 rc=0 pasting=0
   typeset -g _zhist_result= _zhist_rbuf=
+  _zhist_lines=() _zhist_li=1
   if (( ! $+commands[zhist] )); then
     zle -M "zhist: not found in PATH"
     return 1
@@ -145,7 +170,7 @@ _zhist_search() {
   _zhist_apply 0 $out
   rc=$?
   if (( rc == 0 )); then
-    zle -R
+    _zhist_redraw
     while :; do
       # read waits through a trapped SIGINT, so wait in short slices and
       # look at the flag between them
@@ -194,7 +219,7 @@ _zhist_search() {
       rc=$?
       (( rc )) && break
       (( interrupted )) && break
-      zle -R
+      _zhist_redraw
     done
   fi
   local msg=
@@ -218,7 +243,7 @@ _zhist_search() {
     CURSOR=$origcursor
   fi
   (( $+functions[_zsh_highlight] )) && _zsh_highlight
-  zle -R
+  _zhist_redraw
   # After the rows are gone, so that no list looks alive beside the message
   [[ -n $msg ]] && zle -M $msg
   return 0
