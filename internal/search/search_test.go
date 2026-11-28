@@ -1,0 +1,371 @@
+package search
+
+import (
+	"encoding/hex"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/babarot/zsh-history/internal/history"
+	"github.com/babarot/zsh-history/internal/records"
+)
+
+var commands = []history.Command{
+	{Text: "git status", InScope: true},
+	{Text: "git log --oneline", InScope: true},
+	{Text: "make test"},
+	{Text: "echo 日本語"},
+	{Text: "for f in *; do\n\techo $f\ndone"},
+}
+
+// frame is one frame as zsh reads it.
+type frame struct {
+	n      int
+	query  string
+	cursor string
+	rows   []string
+	hl     []string
+	result string
+	end    string // "r", "x" or ""
+}
+
+func parse(t *testing.T, out string) []frame {
+	t.Helper()
+	var frames []frame
+	var f *frame
+	for line := range strings.SplitSeq(strings.TrimSuffix(out, "\n"), "\n") {
+		kind, rest, _ := strings.Cut(line, "\t")
+		if kind != "s" && f == nil {
+			t.Fatalf("%q before s: %q", line, out)
+		}
+		switch kind {
+		case "s":
+			f = &frame{}
+			if _, err := fmt.Sscan(rest, &f.n); err != nil {
+				t.Fatalf("s %q: %v", rest, err)
+			}
+		case "q":
+			f.query = unescape(t, rest)
+		case "c":
+			f.cursor = rest
+		case "p":
+			f.rows = append(f.rows, unescape(t, rest))
+		case "h":
+			f.hl = append(f.hl, rest)
+		case "r":
+			f.end, f.result = "r", unescape(t, rest)
+		case "x":
+			f.end = "x"
+		case "e":
+			frames = append(frames, *f)
+			f = nil
+		default:
+			t.Fatalf("unknown line %q", line)
+		}
+	}
+	if f != nil {
+		t.Fatalf("a frame without its end: %q", out)
+	}
+	return frames
+}
+
+func unescape(t *testing.T, s string) string {
+	t.Helper()
+	u, ok := records.Unescape(s)
+	if !ok {
+		t.Fatalf("bad escape in %q", s)
+	}
+	return u
+}
+
+// run sends each element of keys as one message and returns the frames.
+func run(t *testing.T, m *Model, keys ...string) []frame {
+	t.Helper()
+	var in strings.Builder
+	for i, k := range keys {
+		fmt.Fprintf(&in, "%d %s\n", i+1, hex.EncodeToString([]byte(k)))
+	}
+	var out strings.Builder
+	done := make(chan error, 1)
+	go func() { done <- Run(strings.NewReader(in.String()), &out, m) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return")
+	}
+	return parse(t, out.String())
+}
+
+func texts(rows []string) []string {
+	// The candidates are the rows between the title and the help
+	var out []string
+	for _, r := range rows[1 : len(rows)-1] {
+		out = append(out, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(r), "│")))
+	}
+	return out
+}
+
+func TestFirstFrame(t *testing.T) {
+	f := run(t, New(commands, history.Global, "", 80, 30))
+	if len(f) != 1 || f[0].n != 0 {
+		t.Fatalf("frames %+v", f)
+	}
+	got := f[0]
+	if got.query != "" || got.cursor != "0" {
+		t.Errorf("query %q cursor %s", got.query, got.cursor)
+	}
+	if want := "  History   1/5 · global"; got.rows[0] != want {
+		t.Errorf("title %q, want %q", got.rows[0], want)
+	}
+	want := []string{"git status", "git log --oneline", "make test", "echo 日本語", "for f in *; do⏎ echo $f⏎done"}
+	if g := texts(got.rows); strings.Join(g, "|") != strings.Join(want, "|") {
+		t.Errorf("candidates %q, want %q", g, want)
+	}
+	if !strings.HasPrefix(got.rows[1], " │ git status") {
+		t.Errorf("the first is not selected: %q", got.rows[1])
+	}
+	if help := got.rows[len(got.rows)-1]; help != " ↑/↓ navigate • enter accept • esc cancel" {
+		t.Errorf("help %q", help)
+	}
+}
+
+func TestKeysOfAMessageMakeOneFrame(t *testing.T) {
+	// Typed fast: g, i, t, down and space in one message
+	f := run(t, New(commands, history.Global, "", 80, 30), "git\x1b[B ", "l")
+	if len(f) != 3 {
+		t.Fatalf("%d frames, want 3: %+v", len(f), f)
+	}
+	if f[1].n != 1 || f[1].query != "git " || f[1].cursor != "4" {
+		t.Errorf("frame 1: n %d query %q cursor %s", f[1].n, f[1].query, f[1].cursor)
+	}
+	// The down was before the space, which filtered again
+	if !strings.HasPrefix(f[1].rows[1], " │ git status") {
+		t.Errorf("frame 1 selects %q", f[1].rows[1])
+	}
+	if g := texts(f[2].rows); len(g) != 1 || g[0] != "git log --oneline" {
+		t.Errorf("frame 2 candidates %q", g)
+	}
+}
+
+func TestAccept(t *testing.T) {
+	f := run(t, New(commands, history.Global, "make", 80, 30), "\x1b[A", "\r", "never read")
+	if len(f) != 3 || f[2].end != "r" || f[2].result != "make test" || f[2].n != 2 {
+		t.Fatalf("frames %+v", f)
+	}
+	// A multi-line command comes back whole
+	f = run(t, New(commands, history.Global, "for", 80, 30), "\r")
+	if f[1].result != "for f in *; do\n\techo $f\ndone" {
+		t.Errorf("result %q", f[1].result)
+	}
+	// With no candidate, the query
+	f = run(t, New(commands, history.Global, "nothing like it", 80, 30), "\r")
+	if f[1].end != "r" || f[1].result != "nothing like it" {
+		t.Errorf("frame %+v", f[1])
+	}
+}
+
+func TestCancel(t *testing.T) {
+	for _, key := range []string{"\x1b", "\x03", "\x07"} {
+		f := run(t, New(commands, history.Global, "git", 80, 30), "x", key, "never read")
+		if len(f) != 3 || f[2].end != "x" {
+			t.Errorf("%q: frames %+v", key, f)
+		}
+	}
+}
+
+func TestEndOfInput(t *testing.T) {
+	f := run(t, New(commands, history.Global, "", 80, 30), "g")
+	if len(f) != 2 || f[1].end != "" {
+		t.Errorf("frames %+v", f)
+	}
+}
+
+func TestEditing(t *testing.T) {
+	for _, tt := range []struct {
+		name, start, keys, query, cursor string
+	}{
+		{"backspace", "gitx", "\x7f", "git", "3"},
+		{"ctrl+h", "gitx", "\x08", "git", "3"},
+		{"left and insert", "gt", "\x1b[Di", "git", "2"},
+		{"ctrl+a and insert", "it", "\x01g", "git", "1"},
+		{"ctrl+e", "git", "\x01\x05", "git", "3"},
+		{"ctrl+w", "git log --one", "\x17", "git log ", "8"},
+		{"ctrl+w over spaces", "git log  ", "\x17", "git ", "4"},
+		{"ctrl+u", "git log", "\x1b[D\x1b[D\x15", "og", "0"},
+		{"ctrl+k", "git log", "\x01\x1b[C\x1b[C\x1b[C\x0b", "git", "3"},
+		{"delete", "gixt", "\x01\x1b[C\x1b[C\x1b[3~", "git", "2"},
+		{"multibyte", "echo 日本", "語", "echo 日本語", "8"},
+		{"paste with a newline", "", "\x1b[200~git\nlog\x1b[201~", "git log", "7"},
+		{"tab in a paste", "", "\x1b[200~a\tb\x1b[201~", "a b", "3"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := run(t, New(commands, history.Global, tt.start, 80, 30), tt.keys)
+			if got := f[len(f)-1]; got.query != tt.query || got.cursor != tt.cursor {
+				t.Errorf("query %q cursor %s, want %q %s", got.query, got.cursor, tt.query, tt.cursor)
+			}
+		})
+	}
+}
+
+func TestSelection(t *testing.T) {
+	m := New(commands, history.Global, "", 80, 30)
+	f := run(t, m, "\x1b[B\x1b[B", "\x10", "\x0e\x0e\x0e\x0e\x0e\x0e")
+	sel := func(fr frame) string {
+		for _, r := range fr.rows[1 : len(fr.rows)-1] {
+			if text, ok := strings.CutPrefix(r, " │ "); ok {
+				return text
+			}
+		}
+		return ""
+	}
+	for i, want := range []string{"git status", "make test", "git log --oneline", "for f in *; do⏎ echo $f⏎done"} {
+		if got := sel(f[i]); got != want {
+			t.Errorf("frame %d selects %q, want %q", i, got, want)
+		}
+	}
+}
+
+func TestScroll(t *testing.T) {
+	var many []history.Command
+	for i := range 50 {
+		many = append(many, history.Command{Text: fmt.Sprintf("cmd %02d", i)})
+	}
+	// 10 lines leave 6 rows for candidates
+	f := run(t, New(many, history.Global, "", 80, 10), strings.Repeat("\x1b[B", 8))
+	g := texts(f[1].rows)
+	if len(g) != 6 || g[0] != "cmd 03" || g[5] != "cmd 08" {
+		t.Errorf("rows %q", g)
+	}
+}
+
+func TestUnknownInScope(t *testing.T) {
+	f := run(t, New(commands, history.Dir, "", 80, 30))
+	// make test has no record: dimmed in dir, not in global
+	if !strings.Contains(strings.Join(f[0].hl, "\n"), lkUnknown.zle()) {
+		t.Errorf("no dimmed row in dir: %q", f[0].hl)
+	}
+	f = run(t, New(commands, history.Global, "", 80, 30))
+	if strings.Contains(strings.Join(f[0].hl, "\n"), lkUnknown.zle()) {
+		t.Errorf("a dimmed row in global: %q", f[0].hl)
+	}
+}
+
+// TestHighlight checks that each region falls on the text it styles: the
+// regions count characters from the start of BUFFER, then POSTDISPLAY with
+// a newline before each row.
+func TestHighlight(t *testing.T) {
+	f := run(t, New(commands, history.Global, "本 echo", 80, 30))[0]
+	all := []rune(f.query + "\n" + strings.Join(f.rows, "\n"))
+	var hits []string
+	for _, h := range f.hl {
+		var start, end int
+		var st string
+		if _, err := fmt.Sscanf(h, "%d\t%d\t%s", &start, &end, &st); err != nil {
+			t.Fatalf("h %q: %v", h, err)
+		}
+		if start < 0 || end > len(all) || start >= end {
+			t.Fatalf("region %q out of %d characters", h, len(all))
+		}
+		if strings.Contains(st, "underline") {
+			hits = append(hits, string(all[start:end]))
+		}
+	}
+	if strings.Join(hits, "|") != "echo|本" {
+		t.Errorf("underlined %q, want echo and 本", hits)
+	}
+	q := len([]rune(f.query))
+	if got := string(all[q+1 : q+11]); got != "  History " {
+		t.Errorf("POSTDISPLAY starts %q", got)
+	}
+}
+
+func TestEscaped(t *testing.T) {
+	// A tab in the query and a newline in a row stay on one line each
+	f := run(t, New([]history.Command{{Text: "a\tb"}}, history.Global, "", 80, 30), "\x1b[200~x\x1b[201~")
+	if f[1].query != "x" {
+		t.Errorf("query %q", f[1].query)
+	}
+	f = run(t, New([]history.Command{{Text: "a\\b"}}, history.Global, "a\\", 80, 30), "\r")
+	if f[1].result != "a\\b" {
+		t.Errorf("result %q", f[1].result)
+	}
+}
+
+func TestClip(t *testing.T) {
+	for _, text := range []string{
+		strings.Repeat("あ", 50),
+		// Joined emoji: ZLE shows each part and expands the joiners
+		strings.Repeat("👨\u200d👩\u200d👧\u200d👦", 5),
+		// Combining marks and a variation selector
+		strings.Repeat("e\u0301❤\ufe0f", 20),
+		// Skin tones and a decomposed が
+		strings.Repeat("👍🏽か\u3099", 20),
+	} {
+		f := run(t, New([]history.Command{{Text: text}}, history.Global, "", 20, 30))[0]
+		for _, r := range f.rows {
+			// Each character counted on its own, as ZLE does
+			w := 0
+			for _, c := range r {
+				if unicode.In(c, unicode.Cf, unicode.Mn, unicode.Me) || c >= 0x1f3fb && c <= 0x1f3ff {
+					t.Errorf("row %q holds %U, which ZLE may expand", r, c)
+				}
+				w += ansi.StringWidth(string(c))
+			}
+			if w > 18 {
+				t.Errorf("row %q is %d columns", r, w)
+			}
+		}
+		if !strings.HasSuffix(f.rows[1], "…") {
+			t.Errorf("row %q is not marked as cut", f.rows[1])
+		}
+	}
+}
+
+func TestSplitEscape(t *testing.T) {
+	// An arrow sent in two messages moves the selection and types nothing
+	for _, parts := range [][]string{{"\x1b[", "B"}, {"\x1b[1;", "2B"}, {"\x1bO", "B"}} {
+		f := run(t, New(commands, history.Global, "", 80, 30), parts...)
+		last := f[len(f)-1]
+		if last.query != "" {
+			t.Errorf("%q: typed %q", parts, last.query)
+		}
+		// shift+down is no key of the search; down moves
+		if parts[1] == "B" && !strings.HasPrefix(last.rows[2], " │ ") {
+			t.Errorf("%q: rows %q", parts, last.rows[1:3])
+		}
+	}
+	// A lone ESC still cancels at once
+	if f := run(t, New(commands, history.Global, "", 80, 30), "\x1b", "never read"); f[1].end != "x" {
+		t.Errorf("frames %+v", f)
+	}
+}
+
+func TestBadMessageGetsAFrame(t *testing.T) {
+	var out strings.Builder
+	if err := Run(strings.NewReader("1 zz\n2 0\n"), &out, New(commands, history.Global, "", 80, 30)); err != nil {
+		t.Fatal(err)
+	}
+	if f := parse(t, out.String()); len(f) != 3 || f[1].n != 1 || f[2].n != 2 {
+		t.Errorf("frames %+v", f)
+	}
+}
+
+func TestPrintable(t *testing.T) {
+	for in, want := range map[string]string{
+		"a\u3000b\u00a0c": "a\u3000b\u00a0c",
+		"rm 🗑 x":          "rm ? x",
+		"ok 👍 x":          "ok 👍 x",
+		"\ue0a0 branch":   "? branch",
+	} {
+		if got := printable(in); got != want {
+			t.Errorf("printable(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

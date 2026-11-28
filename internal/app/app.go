@@ -20,8 +20,8 @@ func (f failed) Unwrap() error { return f.error }
 
 // Run runs zhist with args (without the program name) and returns the exit
 // code: 1 when a command failed, 2 when it was called wrongly.
-func Run(args []string, stdout, stderr io.Writer) int {
-	root := newRootCommand(stdout, stderr)
+func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	root := newRootCommand(stdin, stdout, stderr)
 	root.SetArgs(args)
 	cmd, err := root.ExecuteC()
 	if err == nil {
@@ -35,8 +35,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	return 2
 }
 
-// newRootCommand is zhist with its commands, writing to stdout and stderr.
-func newRootCommand(stdout, stderr io.Writer) *cobra.Command {
+// newRootCommand is zhist with its commands, reading stdin and writing to
+// stdout and stderr.
+func newRootCommand(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "zhist",
 		Short:         "search your zsh history in place, by directory and by repository",
@@ -53,7 +54,7 @@ func newRootCommand(stdout, stderr io.Writer) *cobra.Command {
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.Flags().BoolP("version", "v", false, "print the version and revision")
 
-	root.AddCommand(newVersionCommand(stdout), newInitCommand(stdout), newListCommand(stdout))
+	root.AddCommand(newVersionCommand(stdout), newInitCommand(stdout), newListCommand(stdout), newSearchCommand(stdin, stdout))
 	return root
 }
 

@@ -1,0 +1,174 @@
+// Package search is the state of the history search the zsh widget shows:
+// the query, the candidates it matches and the one selected. It draws
+// nothing; after each message from the widget it writes a frame, which
+// tells ZLE what to show.
+package search
+
+import (
+	"slices"
+	"strings"
+	"unicode"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/babarot/zsh-history/internal/history"
+)
+
+// maxRows is the most candidates shown at once.
+const maxRows = 20
+
+// Model is the search. Update changes it in place, so that the frame for a
+// message shows every key the message held.
+type Model struct {
+	all     []history.Command
+	scope   history.Scope
+	query   []rune
+	pos     int
+	matches []history.Command
+	sel     int
+	top     int
+	width   int
+	rows    int
+	pasting bool
+
+	done   bool
+	result string
+	// accepted is false for a canceled search
+	accepted bool
+}
+
+// New is a search over commands, the candidates of scope, starting with
+// query, for a terminal of the given size.
+func New(commands []history.Command, scope history.Scope, query string, columns, lines int) *Model {
+	m := &Model{all: commands, scope: scope, query: []rune(query), width: columns}
+	m.pos = len(m.query)
+	// The prompt line, the title and the help take three rows, and one is
+	// left for a prompt of two lines
+	m.rows = maxRows
+	if lines > 0 {
+		m.rows = min(maxRows, max(1, lines-4))
+	}
+	m.filter()
+	return m
+}
+
+// Done reports whether the search has ended, and with what: the command
+// accepted, or false when it was canceled.
+func (m *Model) Done() (result string, accepted, done bool) {
+	return m.result, m.accepted, m.done
+}
+
+func (m *Model) filter() {
+	m.matches = history.Match(m.all, string(m.query))
+	m.sel, m.top = 0, 0
+}
+
+// Update applies a key or a paste.
+func (m *Model) Update(msg tea.Msg) {
+	if m.done {
+		return
+	}
+	switch msg := msg.(type) {
+	case tea.PasteStartMsg:
+		m.pasting = true
+	case tea.PasteEndMsg:
+		m.pasting = false
+	case tea.PasteMsg:
+		m.insert(msg.Content)
+	case tea.KeyPressMsg:
+		m.key(msg)
+	}
+	if m.sel < m.top {
+		m.top = m.sel
+	}
+	if m.sel >= m.top+m.rows {
+		m.top = m.sel - m.rows + 1
+	}
+}
+
+func (m *Model) key(k tea.KeyPressMsg) {
+	if m.pasting {
+		// Pasted lines go into the query, which is one line
+		switch k.String() {
+		case "enter", "ctrl+j", "tab":
+			m.insert(" ")
+		default:
+			m.insert(k.Text)
+		}
+		return
+	}
+	switch k.String() {
+	case "esc", "ctrl+c", "ctrl+g":
+		m.done = true
+	case "enter", "ctrl+j":
+		m.done, m.accepted = true, true
+		m.result = string(m.query)
+		if len(m.matches) > 0 {
+			m.result = m.matches[m.sel].Text
+		}
+	case "up", "ctrl+p":
+		m.sel = max(0, m.sel-1)
+	case "down", "ctrl+n":
+		m.sel = max(0, min(len(m.matches)-1, m.sel+1))
+	case "pgup":
+		m.sel = max(0, m.sel-m.rows)
+	case "pgdown":
+		m.sel = max(0, min(len(m.matches)-1, m.sel+m.rows))
+	case "left", "ctrl+b":
+		m.pos = max(0, m.pos-1)
+	case "right", "ctrl+f":
+		m.pos = min(len(m.query), m.pos+1)
+	case "home", "ctrl+a":
+		m.pos = 0
+	case "end", "ctrl+e":
+		m.pos = len(m.query)
+	case "backspace", "ctrl+h":
+		if m.pos > 0 {
+			m.query = slices.Delete(m.query, m.pos-1, m.pos)
+			m.pos--
+			m.filter()
+		}
+	case "delete":
+		if m.pos < len(m.query) {
+			m.query = slices.Delete(m.query, m.pos, m.pos+1)
+			m.filter()
+		}
+	case "ctrl+u":
+		m.query = slices.Delete(m.query, 0, m.pos)
+		m.pos = 0
+		m.filter()
+	case "ctrl+k":
+		m.query = m.query[:m.pos]
+		m.filter()
+	case "ctrl+w":
+		i := m.pos
+		for i > 0 && unicode.IsSpace(m.query[i-1]) {
+			i--
+		}
+		for i > 0 && !unicode.IsSpace(m.query[i-1]) {
+			i--
+		}
+		m.query = slices.Delete(m.query, i, m.pos)
+		m.pos = i
+		m.filter()
+	default:
+		m.insert(k.Text)
+	}
+}
+
+// insert puts text into the query at the cursor. Control characters, which
+// ZLE would show as two cells, become spaces.
+func (m *Model) insert(text string) {
+	if text == "" {
+		return
+	}
+	r := []rune(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, text))
+	m.query = slices.Insert(m.query, m.pos, r...)
+	m.pos += len(r)
+	m.filter()
+}
