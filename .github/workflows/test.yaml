@@ -38,7 +38,13 @@ jobs:
       - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
         with:
           version: 2026.9.18
+      # macOS has zsh. The tests that need it are skipped without it, but not
+      # here
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
       - run: mise run test
+        env:
+          ZHIST_TEST_ZSH: '1'
       - if: runner.os == 'Linux'
         uses: k1LoW/octocov-action@a167dc0dee441b7ffc45e1b862ab55ec0d87f278 # v1.5.2
 

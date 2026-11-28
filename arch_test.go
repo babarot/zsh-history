@@ -24,6 +24,7 @@ import (
 // on purpose.
 var layers = []layer{
 	{"internal/version", 0, nil, nil, "The release version, which tagpr updates"},
+	{"internal/hash", 0, nil, nil, "The hash of a command's text, the same in Go and in zsh"},
 	{"internal/app", 1, []string{"internal/version"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
 	{"", 2, []string{"internal/app"}, nil, "Calls app.Run"},
 }
