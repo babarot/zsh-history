@@ -7,7 +7,7 @@ golangci-lint = "2.15.0"
 
 [tasks.build]
 description = "Build ./zhist"
-run = "go build -trimpath -o zhist ."
+run = "go build -trimpath -o zhist ./cmd/zhist"
 
 [tasks.clean]
 description = "Remove ./zhist, dist and coverage.out"

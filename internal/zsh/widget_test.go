@@ -28,7 +28,7 @@ func zhistBinary(t *testing.T) string {
 			buildErr = err
 			return
 		}
-		out, err := exec.Command("go", "build", "-o", filepath.Join(dir, "zhist"), "../..").CombinedOutput()
+		out, err := exec.Command("go", "build", "-o", filepath.Join(dir, "zhist"), "../../cmd/zhist").CombinedOutput()
 		if err != nil {
 			buildErr = err
 			t.Logf("go build: %s", out)
