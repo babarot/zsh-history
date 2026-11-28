@@ -1,0 +1,98 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yaml
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: write
+
+  # Nothing is released, nor the pull request of the next release made,
+  # from a main that fails the tests
+  tagpr:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A merge that landed while the tests ran, a release pull request among
+      # them, is not in this commit. tagpr on it would open the release pull
+      # request again for a version already released. The run for the newer
+      # main, which waits for this one, runs tagpr after its own tests pass
+      - name: Check that main has not moved on
+        id: head
+        run: |
+          main=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$main" = "$GITHUB_SHA" ]; then
+            echo "latest=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::main is at $main, not $GITHUB_SHA; leaving tagpr to the newer run"
+          fi
+      # tagpr tags and releases once its pull request is merged, and
+      # GoReleaser then publishes with these; without them the release would
+      # be made and left half published
+      - name: Check the publishing secrets
+        if: steps.head.outputs.latest == 'true'
+        env:
+          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          NUR_GITHUB_TOKEN: ${{ secrets.NUR_GITHUB_TOKEN }}
+        run: |
+          missing=
+          [ -n "$TAP_GITHUB_TOKEN" ] || missing="$missing TAP_GITHUB_TOKEN"
+          [ -n "$NUR_GITHUB_TOKEN" ] || missing="$missing NUR_GITHUB_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::set these repository secrets before releasing:$missing"
+            exit 1
+          fi
+      - name: Run tagpr
+        if: steps.head.outputs.latest == 'true'
+        uses: Songmu/tagpr@9d0f650553240dab1fa907eca27e3fd5b586e538 # v1.18.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        id: run-tagpr
+    outputs:
+      tag: ${{ steps.run-tagpr.outputs.tag }}
+
+  goreleaser:
+    if: needs.tagpr.outputs.tag != ''
+    needs: tagpr
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Install Nix
+        # GoReleaser needs nix-hash to publish to babarot/nur-packages
+        uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@ec59f474b9834571250b370d4735c50f8e2d1e29 # v7.0.0
+        with:
+          version: '~> v2'
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          NUR_GITHUB_TOKEN: ${{ secrets.NUR_GITHUB_TOKEN }}

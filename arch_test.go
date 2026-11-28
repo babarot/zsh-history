@@ -32,7 +32,7 @@ var layers = []layer{
 	{"internal/history", 1, []string{"internal/hash", "internal/records"}, nil, "The commands of $HISTFILE with their records, narrowed to a scope and a query"},
 	{"internal/search", 2, []string{"internal/history", "internal/records"}, []string{"charm.land/bubbletea/v2", "github.com/charmbracelet/ultraviolet", "github.com/charmbracelet/x/ansi", "golang.org/x/text"}, "The search the zsh widget shows: its state, and the frames that tell ZLE what to show"},
 	{"internal/app", 3, []string{"internal/hash", "internal/histfile", "internal/history", "internal/records", "internal/search", "internal/version", "internal/zsh"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
-	{"", 4, []string{"internal/app"}, nil, "Calls app.Run"},
+	{"cmd/zhist", 4, []string{"internal/app"}, nil, "The zhist command: calls app.Run"},
 }
 
 // layer is a package's place: its layer, the packages of this module
@@ -62,6 +62,7 @@ const module = "github.com/babarot/zsh-history"
 
 type goPackage struct {
 	ImportPath string
+	GoFiles    []string
 	Imports    []string
 }
 
@@ -87,6 +88,10 @@ func listPackages(t *testing.T) []goPackage {
 				break
 			} else if err != nil {
 				t.Fatal(err)
+			}
+			// The module's root holds only this test
+			if len(p.GoFiles) == 0 {
+				continue
 			}
 			i := slices.IndexFunc(pkgs, func(q goPackage) bool { return q.ImportPath == p.ImportPath })
 			if i < 0 {
