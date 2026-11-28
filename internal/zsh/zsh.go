@@ -1,10 +1,13 @@
 // Package zsh is the zsh code that zhist init zsh prints: the zhist shell
-// function and what finds the repository the shell is in.
+// function, what finds the repository the shell is in, and the hook that
+// records where each command was run.
 package zsh
 
 import (
 	_ "embed"
 	"strings"
+
+	"github.com/babarot/zsh-history/internal/hash"
 )
 
 var (
@@ -12,12 +15,25 @@ var (
 	repo string
 	//go:embed init.zsh
 	initCode string
+	//go:embed record.zsh
+	record string
 )
+
+// Options are what zhist init zsh leaves out.
+type Options struct {
+	// NoRecord leaves out the record hook
+	NoRecord bool
+}
 
 // Init is the code for .zshrc to eval. It is run by emulate zsh -c, so that
 // the options of the user's shell change neither how it parses nor how the
-// functions it defines run.
-func Init() string {
-	code := strings.Join([]string{repo, initCode}, "\n")
-	return "builtin emulate zsh -c '" + strings.ReplaceAll(code, "'", `'\''`) + "'\n"
+// functions it defines run, and without aliases, which would otherwise be
+// expanded as it is parsed.
+func Init(o Options) string {
+	parts := []string{repo, initCode}
+	if !o.NoRecord {
+		parts = append(parts, hash.Zsh, record)
+	}
+	code := strings.Join(parts, "\n")
+	return "builtin emulate zsh -o no_aliases -c '" + strings.ReplaceAll(code, "'", `'\''`) + "'\n"
 }

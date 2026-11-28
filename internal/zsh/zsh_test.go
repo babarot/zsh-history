@@ -25,7 +25,7 @@ func zshPath(t *testing.T) string {
 // run runs script in zsh after the init code, and returns what it printed.
 func run(t *testing.T, script string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command(zshPath(t), append([]string{"-f", "-c", Init() + "\n" + script, "zsh"}, args...)...)
+	cmd := exec.Command(zshPath(t), append([]string{"-f", "-c", Init(Options{}) + "\n" + script, "zsh"}, args...)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("zsh: %v: %s", err, out)
@@ -234,12 +234,12 @@ print -r -- "[${ZHIST_HISTFILE-unset}]"`, bin, root)
 
 // TestAlias checks that an alias named zhist does not stop the code loading.
 func TestAlias(t *testing.T) {
-	script := "alias zhist='echo alias'\n" + Init() + "\nwhence -w zhist"
+	script := "alias zhist='echo alias'\n" + Init(Options{}) + "\nwhence -w zhist"
 	out, err := exec.Command(zshPath(t), "-f", "-c", script).CombinedOutput()
 	if err != nil || string(out) != "zhist: alias\n" {
 		t.Errorf("%v: %q", err, out)
 	}
-	script = "alias zhist='echo alias'\n" + Init() + "\nunalias zhist; whence -w zhist"
+	script = "alias zhist='echo alias'\n" + Init(Options{}) + "\nunalias zhist; whence -w zhist"
 	out, err = exec.Command(zshPath(t), "-f", "-c", script).CombinedOutput()
 	if err != nil || string(out) != "zhist: function\n" {
 		t.Errorf("%v: %q", err, out)
@@ -254,7 +254,7 @@ func TestUserOptions(t *testing.T) {
 	for _, opts := range []string{"ksh_arrays", "no_glob", "sh_word_split", "no_unset", "err_exit", "extended_glob", "no_short_loops", "posix_builtins", "sh_glob", "ignore_braces", "warn_create_global", "glob_subst", "rc_expand_param"} {
 		// Set before the init code, as in a .zshrc, and the shell starts in
 		// the repository
-		script := "setopt " + opts + "\ncd -- $1/r\n" + Init() + "\nprint -r -- $_zhist_repo\ncd /; cd -- $1/r; print -r -- $_zhist_repo"
+		script := "setopt " + opts + "\ncd -- $1/r\n" + Init(Options{}) + "\nprint -r -- $_zhist_repo\ncd /; cd -- $1/r; print -r -- $_zhist_repo"
 		out, err := exec.Command(zshPath(t), "-f", "-c", script, "zsh", root).CombinedOutput()
 		if err != nil || string(out) != "github.com/x/r\ngithub.com/x/r\n" {
 			t.Errorf("%s: %v: %q", opts, err, out)

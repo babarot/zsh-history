@@ -9,7 +9,7 @@ The packages are layered: a package imports only from lower layers, and only the
 | 0 | `internal/hash` | The hash of a command's text, the same in Go and in zsh | - | - |
 | 0 | `internal/histfile` | The commands in $HISTFILE, read as zsh reads them back | - | - |
 | 0 | `internal/records` | The records of where each command was run and which are hidden | - | - |
-| 0 | `internal/zsh` | The zsh code zhist init zsh prints | - | - |
+| 1 | `internal/zsh` | The zsh code zhist init zsh prints | `internal/hash` | - |
 | 1 | `internal/history` | The commands of $HISTFILE with their records, narrowed to a scope and a query | `internal/hash`, `internal/records` | - |
 | 2 | `internal/app` | Putting it together: commands and flags, and what each command runs with | `internal/histfile`, `internal/history`, `internal/records`, `internal/version`, `internal/zsh` | `github.com/spf13/cobra` |
 | 3 | `main` | Calls app.Run | `internal/app` | - |
