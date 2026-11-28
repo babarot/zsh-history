@@ -20,13 +20,6 @@ const (
 // Syntax colors each kind, by its hex color; plain text has none of its own.
 type Syntax map[kind]string
 
-// The syntax palettes, by the name a config gives.
-var syntaxes = map[string]Syntax{
-	"tokyonight": {kCommand: "#7DCFFF", kArg: "#C0CAF5", kFlag: "#E0AF68", kString: "#9ECE6A", kVar: "#BB9AF7", kOp: "#89DDFF", kPath: "#C0CAF5", kNumber: "#FF9E64", kPlain: "#A9B1D6"},
-	"pastel":     {kCommand: "#7AA2F7", kArg: "#C0CAF5", kFlag: "#BB9AF7", kString: "#BBE896", kVar: "#FFC999", kOp: "#D94F70", kPath: "#E4E4E4", kNumber: "#FFFDD0", kPlain: "#C8CCD4"},
-	"none":       {},
-}
-
 // token is a piece of a command and its kind.
 type token struct {
 	text string

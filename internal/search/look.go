@@ -40,7 +40,8 @@ func (s style) zle() string {
 // Look is what of the search's look can be chosen, as a config file will
 // set it. DefaultLook is what it is without one.
 type Look struct {
-	// Syntax names the colors of the commands: tokyonight, pastel or none
+	// Syntax is whose syntax colors the commands take: "" for the theme's,
+	// another theme's name, or none for no syntax colors
 	Syntax string
 	// Match is how the characters a query matches show: background, color
 	// (orange and bold) or underline
@@ -56,68 +57,79 @@ type Look struct {
 	// Scopes shows only the name of the scope (name), or the three with the
 	// one in use set off (tabs)
 	Scopes string
-	// Theme names the colors around the commands: tokyonight, aurora, hsmw
-	// or gomi
+	// Theme names the palette: tokyonight, catppuccin, dracula, nord or
+	// gruvbox
 	Theme string
 }
 
 // DefaultLook is the look without a config.
-var DefaultLook = Look{Syntax: "tokyonight", Match: "background", Meta: "place", DayHeadings: true, CursorRow: true, Scopes: "name", Theme: "tokyonight"}
+var DefaultLook = Look{Syntax: "", Match: "background", Meta: "place", DayHeadings: true, CursorRow: true, Scopes: "name", Theme: "tokyonight"}
 
 // Theme is the colors of what is around the commands, which a config will
 // choose by name.
 type Theme struct {
-	// Title colors zhist in the title, a color a letter; one for all
-	Title     []string
+	Title     string // zhist in the title
 	Bar       string // the bar of the selected row
 	CursorRow string // its background; "" for none
-	// CursorUnderline underlines the selected row's command
-	CursorUnderline bool
-	Heading         string // the day over the commands run on it
-	Desc            string // counts, times, places, commands with no record
-	Dim             string // the scopes not in use, and — for no record
-	Scope           string // the scope in use
-	Rule            string // the rules of the headings
-	Arrow           string // ↑ and ↓ of the rows that say how many more
-	HelpKey         string
-	HelpDesc        string
-	Sep             string
-	Name            string // a command, without syntax colors
-	Failure         string
+	Heading   string // the day over the commands run on it
+	Desc      string // counts, times, places, commands with no record
+	Dim       string // the scopes not in use, and — for no record
+	Scope     string // the scope in use
+	Rule      string // the rules of the headings
+	Arrow     string // ↑ and ↓ of the rows that say how many more
+	HelpKey   string
+	HelpDesc  string
+	Sep       string
+	Name      string // a command, without syntax colors
+	Failure   string
 	// The characters a query matches, by Look.Match
 	MatchColor, MatchBg style
+	// Syntax colors each kind of a command's pieces
+	Syntax Syntax
 }
 
-// themes are the themes by name.
+// themes are the themes by name, each after a well-known palette, its
+// syntax colors included.
 var themes = map[string]Theme{
-	// After gomi's list, where the look came from
-	"gomi": {
-		Title: []string{"#AD58B4"}, Bar: "#AD58B4", CursorRow: "#2E2E2E",
-		Heading: "#BBBBBB", Desc: "#777777", Dim: "#4D4D4D", Scope: "#7AA2F7", Rule: "#3C3C3C", Arrow: "#AD58B4",
-		HelpKey: "#626262", HelpDesc: "#4A4A4A", Sep: "#3C3C3C", Name: "#E4E4E4", Failure: "#FF5F5F",
-		MatchColor: style{fg: "#F39C12", bold: true}, MatchBg: style{fg: "#FFE7A8", bg: "#5A4A1A"},
-	},
-	// Tokyo Night's own, with the syntax colors of the same name
+	// https://github.com/folke/tokyonight.nvim, night
 	"tokyonight": {
-		Title: []string{"#7AA2F7"}, Bar: "#7AA2F7", CursorRow: "#283457",
+		Title: "#7AA2F7", Bar: "#7AA2F7", CursorRow: "#283457",
 		Heading: "#A9B1D6", Desc: "#737AA2", Dim: "#3B4261", Scope: "#BB9AF7", Rule: "#3B4261", Arrow: "#7DCFFF",
 		HelpKey: "#737AA2", HelpDesc: "#545C7E", Sep: "#3B4261", Name: "#C0CAF5", Failure: "#F7768E",
 		MatchColor: style{fg: "#FF9E64", bold: true}, MatchBg: style{fg: "#E0AF68", bg: "#3D3424", bold: true},
+		Syntax: Syntax{kCommand: "#7DCFFF", kArg: "#C0CAF5", kFlag: "#E0AF68", kString: "#9ECE6A", kVar: "#BB9AF7", kOp: "#89DDFF", kPath: "#C0CAF5", kNumber: "#FF9E64", kPlain: "#A9B1D6"},
 	},
-	// zhist in a gradient from blue to orange, and a violet selection
-	"aurora": {
-		Title: []string{"#7AA2F7", "#9D7CD8", "#BB9AF7", "#F7768E", "#FF9E64"}, Bar: "#BB9AF7", CursorRow: "#2D2640",
-		Heading: "#C0CAF5", Desc: "#737AA2", Dim: "#3B4261", Scope: "#FF9E64", Rule: "#3B3552", Arrow: "#BB9AF7",
-		HelpKey: "#737AA2", HelpDesc: "#545C7E", Sep: "#3B3552", Name: "#C0CAF5", Failure: "#F7768E",
-		MatchColor: style{fg: "#FF9E64", bold: true}, MatchBg: style{fg: "#1A1B26", bg: "#BB9AF7", bold: true},
+	// https://catppuccin.com/palette, mocha
+	"catppuccin": {
+		Title: "#CBA6F7", Bar: "#CBA6F7", CursorRow: "#313244",
+		Heading: "#BAC2DE", Desc: "#7F849C", Dim: "#45475A", Scope: "#89B4FA", Rule: "#45475A", Arrow: "#F5C2E7",
+		HelpKey: "#7F849C", HelpDesc: "#585B70", Sep: "#45475A", Name: "#CDD6F4", Failure: "#F38BA8",
+		MatchColor: style{fg: "#FAB387", bold: true}, MatchBg: style{fg: "#F9E2AF", bg: "#4A4548", bold: true},
+		Syntax: Syntax{kCommand: "#89B4FA", kArg: "#CDD6F4", kFlag: "#F9E2AF", kString: "#A6E3A1", kVar: "#EBA0AC", kOp: "#94E2D5", kPath: "#B4BEFE", kNumber: "#FAB387", kPlain: "#BAC2DE"},
 	},
-	// As history-search-multi-word: yellow and bold, the selected row
-	// underlined rather than painted
-	"hsmw": {
-		Title: []string{"#E0AF68"}, Bar: "#E0AF68", CursorUnderline: true,
-		Heading: "#C0CAF5", Desc: "#737AA2", Dim: "#3B4261", Scope: "#E0AF68", Rule: "#3B4261", Arrow: "#E0AF68",
-		HelpKey: "#737AA2", HelpDesc: "#545C7E", Sep: "#3B4261", Name: "#C0CAF5", Failure: "#F7768E",
-		MatchColor: style{fg: "#E0AF68", bold: true}, MatchBg: style{fg: "#E0AF68", bg: "#3D3424", bold: true},
+	// https://draculatheme.com/contribute
+	"dracula": {
+		Title: "#BD93F9", Bar: "#FF79C6", CursorRow: "#44475A",
+		Heading: "#F8F8F2", Desc: "#6272A4", Dim: "#44475A", Scope: "#8BE9FD", Rule: "#44475A", Arrow: "#FF79C6",
+		HelpKey: "#6272A4", HelpDesc: "#4D5577", Sep: "#44475A", Name: "#F8F8F2", Failure: "#FF5555",
+		MatchColor: style{fg: "#FFB86C", bold: true}, MatchBg: style{fg: "#F1FA8C", bg: "#505447", bold: true},
+		Syntax: Syntax{kCommand: "#50FA7B", kArg: "#F8F8F2", kFlag: "#8BE9FD", kString: "#F1FA8C", kVar: "#BD93F9", kOp: "#FF79C6", kPath: "#F8F8F2", kNumber: "#FFB86C", kPlain: "#F8F8F2"},
+	},
+	// https://www.nordtheme.com/docs/colors-and-palettes
+	"nord": {
+		Title: "#88C0D0", Bar: "#88C0D0", CursorRow: "#3B4252",
+		Heading: "#D8DEE9", Desc: "#7B88A1", Dim: "#4C566A", Scope: "#B48EAD", Rule: "#434C5E", Arrow: "#8FBCBB",
+		HelpKey: "#7B88A1", HelpDesc: "#4C566A", Sep: "#434C5E", Name: "#ECEFF4", Failure: "#BF616A",
+		MatchColor: style{fg: "#D08770", bold: true}, MatchBg: style{fg: "#EBCB8B", bg: "#54524F", bold: true},
+		Syntax: Syntax{kCommand: "#88C0D0", kArg: "#D8DEE9", kFlag: "#8FBCBB", kString: "#A3BE8C", kVar: "#EBCB8B", kOp: "#81A1C1", kPath: "#E5E9F0", kNumber: "#B48EAD", kPlain: "#D8DEE9"},
+	},
+	// https://github.com/morhetz/gruvbox, dark
+	"gruvbox": {
+		Title: "#FE8019", Bar: "#FABD2F", CursorRow: "#3C3836",
+		Heading: "#EBDBB2", Desc: "#928374", Dim: "#504945", Scope: "#83A598", Rule: "#504945", Arrow: "#8EC07C",
+		HelpKey: "#928374", HelpDesc: "#665C54", Sep: "#504945", Name: "#EBDBB2", Failure: "#FB4934",
+		MatchColor: style{fg: "#FE8019", bold: true}, MatchBg: style{fg: "#FABD2F", bg: "#524629", bold: true},
+		Syntax: Syntax{kCommand: "#8EC07C", kArg: "#EBDBB2", kFlag: "#FE8019", kString: "#B8BB26", kVar: "#83A598", kOp: "#FB4934", kPath: "#D5C4A1", kNumber: "#D3869B", kPlain: "#EBDBB2"},
 	},
 }
 
@@ -163,7 +175,7 @@ func (m *Model) layout() [][]seg {
 }
 
 func (m *Model) title(w int) []seg {
-	left := append(append([]seg{{" ", style{}}}, m.wordmark()...), seg{fmt.Sprintf("  %d of %d", len(m.matches), len(m.all)), fg(m.th().Desc)})
+	left := append([]seg{{" ", style{}}, {"zhist", style{fg: m.th().Title, bold: true}}}, seg{fmt.Sprintf("  %d of %d", len(m.matches), len(m.all)), fg(m.th().Desc)})
 	if m.hidden > 0 {
 		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
 	}
@@ -206,18 +218,18 @@ func (m *Model) th() Theme {
 	return themes[DefaultLook.Theme]
 }
 
-// wordmark is zhist in the title, a color a letter when the theme has more
-// than one.
-func (m *Model) wordmark() []seg {
-	title := m.th().Title
-	if len(title) <= 1 {
-		return []seg{{"zhist", style{fg: title[0], bold: true}}}
+// syntax is the syntax colors of the look: none for none.
+func (m *Model) syntax() Syntax {
+	switch m.look.Syntax {
+	case "":
+		return m.th().Syntax
+	case "none":
+		return nil
 	}
-	var out []seg
-	for i, r := range "zhist" {
-		out = append(out, seg{string(r), style{fg: title[i*len(title)/5], bold: true}})
+	if t, ok := themes[m.look.Syntax]; ok {
+		return t.Syntax
 	}
-	return out
+	return m.th().Syntax
 }
 
 // spread puts right at the end of a row of w columns that starts with left.
@@ -452,15 +464,7 @@ func (m *Model) candidate(i, w int) []seg {
 		room -= 2
 	}
 	dimmed := m.scope != history.Global && !c.InScope
-	text := on
-	if selected && m.th().CursorUnderline {
-		text = func(st style) style {
-			st = on(st)
-			st.underline = true
-			return st
-		}
-	}
-	body := clip(m.command(c.Text, dimmed, text), room)
+	body := clip(m.command(c.Text, dimmed, on), room)
 	row := append(lead, body...)
 	row = append(row, seg{strings.Repeat(" ", max(1, w-width(row)-width(right)-1)), on(style{})})
 	return append(append(row, right...), seg{" ", on(style{})})
@@ -470,7 +474,7 @@ func (m *Model) candidate(i, w int) []seg {
 // when zhist has no record of it, with the characters the query matches set
 // off.
 func (m *Model) command(text string, dimmed bool, on func(style) style) []seg {
-	syntax := syntaxes[m.look.Syntax]
+	syntax := m.syntax()
 	mark := marks([]rune(printable(text)), matchWords(string(m.query)))
 	var out []seg
 	i := 0

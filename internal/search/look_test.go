@@ -157,11 +157,11 @@ func TestLookChoices(t *testing.T) {
 	}
 	m := lookModel(t, history.Global, Look{Match: "underline", Syntax: "tokyonight"}, "lint")
 	m.sel = 1
-	if got := styleOf(m, "lint"); len(got) == 0 || !got[0].underline || got[0].fg != syntaxes["tokyonight"][kArg] {
+	if got := styleOf(m, "lint"); len(got) == 0 || !got[0].underline || got[0].fg != themes["tokyonight"].Syntax[kArg] {
 		t.Errorf("underline: %+v", got)
 	}
 	// The syntax colors the command
-	if got := styleOf(lookModel(t, history.Global, DefaultLook, ""), "make"); len(got) == 0 || got[0].fg != syntaxes["tokyonight"][kCommand] {
+	if got := styleOf(lookModel(t, history.Global, DefaultLook, ""), "make"); len(got) == 0 || got[0].fg != themes["tokyonight"].Syntax[kCommand] {
 		t.Errorf("syntax: %+v", got)
 	}
 	// The selected row's background, or only its bar
@@ -189,7 +189,7 @@ func TestLookChoices(t *testing.T) {
 // wider than the screen less two columns.
 func TestRowsFit(t *testing.T) {
 	looks := []Look{DefaultLook}
-	for _, sy := range []string{"tokyonight", "pastel", "none"} {
+	for _, sy := range []string{"", "nord", "none"} {
 		for _, me := range []string{"none", "time", "place"} {
 			for _, sc := range []string{"name", "tabs"} {
 				looks = append(looks, Look{Syntax: sy, Match: "color", Meta: me, Scopes: sc, DayHeadings: true, CursorRow: true})

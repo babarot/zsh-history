@@ -91,7 +91,7 @@ func (m *Model) resize(columns, lines int) {
 // DefaultLook and set what it holds.
 func (m *Model) SetLook(l Look) {
 	d := DefaultLook
-	if _, ok := syntaxes[l.Syntax]; ok {
+	if _, ok := themes[l.Syntax]; ok || l.Syntax == "none" {
 		d.Syntax = l.Syntax
 	}
 	if l.Match == "color" || l.Match == "underline" || l.Match == "background" {
