@@ -273,9 +273,11 @@ func (m *Model) heading(day string, n int, w int) []seg {
 	if n != 1 {
 		count += "s"
 	}
-	head := []seg{{"── ", fg(m.th().Rule)}, {day, style{fg: m.th().Heading, bold: true}}, {" ", style{}}}
+	// The day and the count in the rule's color, so that the heading reads
+	// as one line and stays behind the commands
+	head := []seg{{"── ", fg(m.th().Rule)}, {day, style{fg: m.th().Rule, bold: true}}, {" ", style{}}}
 	fill := max(1, w-width(head)-cells(count)-4)
-	return append(head, seg{strings.Repeat("─", fill), fg(m.th().Rule)}, seg{" " + count + " ", fg(m.th().Desc)}, seg{"──", fg(m.th().Rule)})
+	return append(head, seg{strings.Repeat("─", fill), fg(m.th().Rule)}, seg{" " + count + " ", fg(m.th().Rule)}, seg{"──", fg(m.th().Rule)})
 }
 
 // item is a row of the list: a candidate, by its index in matches, or the
