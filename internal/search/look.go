@@ -67,6 +67,29 @@ type Look struct {
 // DefaultLook is the look without a config.
 var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Scopes: "menu", Theme: "tokyonight"}
 
+// VimLook is how vim mode shows, as the config's controls.vim sets it.
+// DefaultVimLook is what it is without one.
+type VimLook struct {
+	// Style is how the mode is written: text (NORMAL), badge (NORMAL on
+	// the mode's color), label (vim: normal) or statusline (-- NORMAL --)
+	Style string
+	// ShowInsert shows insert too, so that vim mode shows as on from the
+	// start; without it insert shows nothing, as the default mode
+	ShowInsert bool
+	// Place is where the mode shows: title, after the counts; scope,
+	// before the place and the scope; help, before the keys
+	Place string
+	// Color is fixed, the scope's color for every mode, or per_mode
+	Color string
+	// InsertCursor is the cursor's shape in insert, and NormalCursor in
+	// normal and visual: block, bar or underline, or keep, which leaves it
+	// as the terminal has it
+	InsertCursor, NormalCursor string
+}
+
+// DefaultVimLook is vim mode's look without a config.
+var DefaultVimLook = VimLook{Style: "label", ShowInsert: true, Place: "help", Color: "per_mode", InsertCursor: "bar", NormalCursor: "block"}
+
 // Theme is the colors of what is around the commands, which a config will
 // choose by name.
 type Theme struct {
@@ -88,6 +111,10 @@ type Theme struct {
 	// Visual is what vim's visual selects in the query: the theme's accent
 	// behind dark text, so that it is not taken for a match or the row
 	Visual style
+	// ModeInsert, ModeNormal and ModeVisual are vim mode's mode with
+	// indicator.color per_mode: green for typing, the title's color for
+	// normal and the scope's for visual, so that a change of mode shows
+	ModeInsert, ModeNormal, ModeVisual string
 	// Syntax colors each kind of a command's pieces
 	Syntax Syntax
 }
@@ -101,7 +128,8 @@ var themes = map[string]Theme{
 		Desc: "#737AA2", Dim: "#3B4261", Scope: "#BB9AF7", Rule: "#3B4261", Arrow: "#7DCFFF",
 		HelpKey: "#737AA2", HelpDesc: "#545C7E", Sep: "#3B4261", Name: "#C0CAF5", Failure: "#F7768E",
 		MatchColor: style{fg: "#FF9E64", bold: true}, MatchBg: style{fg: "#E0AF68", bg: "#3D3424", bold: true},
-		Visual: style{fg: "#1A1B26", bg: "#7AA2F7"},
+		Visual:     style{fg: "#1A1B26", bg: "#7AA2F7"},
+		ModeInsert: "#9ECE6A", ModeNormal: "#7AA2F7", ModeVisual: "#BB9AF7",
 		Syntax: Syntax{kCommand: "#7DCFFF", kArg: "#C0CAF5", kFlag: "#E0AF68", kString: "#9ECE6A", kVar: "#BB9AF7", kOp: "#89DDFF", kPath: "#C0CAF5", kNumber: "#FF9E64", kPlain: "#A9B1D6"},
 	},
 	// https://catppuccin.com/palette, mocha
@@ -110,7 +138,8 @@ var themes = map[string]Theme{
 		Desc: "#7F849C", Dim: "#45475A", Scope: "#89B4FA", Rule: "#45475A", Arrow: "#F5C2E7",
 		HelpKey: "#7F849C", HelpDesc: "#585B70", Sep: "#45475A", Name: "#CDD6F4", Failure: "#F38BA8",
 		MatchColor: style{fg: "#FAB387", bold: true}, MatchBg: style{fg: "#F9E2AF", bg: "#4A4548", bold: true},
-		Visual: style{fg: "#1E1E2E", bg: "#CBA6F7"},
+		Visual:     style{fg: "#1E1E2E", bg: "#CBA6F7"},
+		ModeInsert: "#A6E3A1", ModeNormal: "#CBA6F7", ModeVisual: "#89B4FA",
 		Syntax: Syntax{kCommand: "#89B4FA", kArg: "#CDD6F4", kFlag: "#F9E2AF", kString: "#A6E3A1", kVar: "#EBA0AC", kOp: "#94E2D5", kPath: "#B4BEFE", kNumber: "#FAB387", kPlain: "#BAC2DE"},
 	},
 	// https://draculatheme.com/contribute
@@ -119,7 +148,8 @@ var themes = map[string]Theme{
 		Desc: "#6272A4", Dim: "#44475A", Scope: "#8BE9FD", Rule: "#44475A", Arrow: "#FF79C6",
 		HelpKey: "#6272A4", HelpDesc: "#4D5577", Sep: "#44475A", Name: "#F8F8F2", Failure: "#FF5555",
 		MatchColor: style{fg: "#FFB86C", bold: true}, MatchBg: style{fg: "#F1FA8C", bg: "#505447", bold: true},
-		Visual: style{fg: "#282A36", bg: "#BD93F9"},
+		Visual:     style{fg: "#282A36", bg: "#BD93F9"},
+		ModeInsert: "#50FA7B", ModeNormal: "#BD93F9", ModeVisual: "#8BE9FD",
 		Syntax: Syntax{kCommand: "#50FA7B", kArg: "#F8F8F2", kFlag: "#8BE9FD", kString: "#F1FA8C", kVar: "#BD93F9", kOp: "#FF79C6", kPath: "#F8F8F2", kNumber: "#FFB86C", kPlain: "#F8F8F2"},
 	},
 	// https://www.nordtheme.com/docs/colors-and-palettes
@@ -128,7 +158,8 @@ var themes = map[string]Theme{
 		Desc: "#7B88A1", Dim: "#4C566A", Scope: "#B48EAD", Rule: "#434C5E", Arrow: "#8FBCBB",
 		HelpKey: "#7B88A1", HelpDesc: "#4C566A", Sep: "#434C5E", Name: "#ECEFF4", Failure: "#BF616A",
 		MatchColor: style{fg: "#D08770", bold: true}, MatchBg: style{fg: "#EBCB8B", bg: "#54524F", bold: true},
-		Visual: style{fg: "#2E3440", bg: "#88C0D0"},
+		Visual:     style{fg: "#2E3440", bg: "#88C0D0"},
+		ModeInsert: "#A3BE8C", ModeNormal: "#88C0D0", ModeVisual: "#B48EAD",
 		Syntax: Syntax{kCommand: "#88C0D0", kArg: "#D8DEE9", kFlag: "#8FBCBB", kString: "#A3BE8C", kVar: "#EBCB8B", kOp: "#81A1C1", kPath: "#E5E9F0", kNumber: "#B48EAD", kPlain: "#D8DEE9"},
 	},
 	// https://github.com/morhetz/gruvbox, dark
@@ -137,7 +168,8 @@ var themes = map[string]Theme{
 		Desc: "#928374", Dim: "#504945", Scope: "#83A598", Rule: "#504945", Arrow: "#8EC07C",
 		HelpKey: "#928374", HelpDesc: "#665C54", Sep: "#504945", Name: "#EBDBB2", Failure: "#FB4934",
 		MatchColor: style{fg: "#FE8019", bold: true}, MatchBg: style{fg: "#FABD2F", bg: "#524629", bold: true},
-		Visual: style{fg: "#282828", bg: "#83A598"},
+		Visual:     style{fg: "#282828", bg: "#83A598"},
+		ModeInsert: "#B8BB26", ModeNormal: "#FE8019", ModeVisual: "#83A598",
 		Syntax: Syntax{kCommand: "#8EC07C", kArg: "#EBDBB2", kFlag: "#FE8019", kString: "#B8BB26", kVar: "#83A598", kOp: "#FB4934", kPath: "#D5C4A1", kNumber: "#D3869B", kPlain: "#EBDBB2"},
 	},
 }
@@ -205,25 +237,37 @@ func (m *Model) titleLeft() []seg {
 	if m.hidden > 0 {
 		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
 	}
-	if mode := m.modeName(); mode != "" {
-		left = append(left, seg{"  ", style{}}, seg{mode, style{fg: m.th().Scope, bold: true}})
+	if ind := m.indicator("title"); ind != nil {
+		left = append(append(left, seg{"  ", style{}}), ind...)
 	}
 	return left
 }
 
 // titleRightIn is the title's end in a row of w columns: the three scopes,
-// when they show, keep their room, and the place goes first.
+// when they show, keep their room, and the place goes first. Vim mode's
+// mode, when it shows there, stays before them.
 func (m *Model) titleRightIn(w int) []seg {
-	right := m.titleRight()
+	pre := m.titlePrefix()
+	right := slices.Concat(pre, m.titleRight())
 	fits := func(r []seg) bool { return width(m.titleLeft())+2+width(r) <= w }
 	if !m.showScopes() || fits(right) {
 		return right
 	}
 	// The place goes first, then the scope: label, the three staying
-	if right = m.scopesOnly(); fits(right) {
+	if right = slices.Concat(pre, m.scopesOnly()); fits(right) {
 		return right
 	}
-	return right[1:]
+	return slices.Concat(pre, m.scopesOnly()[1:])
+}
+
+// titlePrefix is what goes before the place and the scope at the title's
+// end: vim mode's mode, with indicator.place scope.
+func (m *Model) titlePrefix() []seg {
+	ind := m.indicator("scope")
+	if ind == nil {
+		return nil
+	}
+	return append(ind, seg{"  ", style{}})
 }
 
 // titleRight is the title's end: the place, and the scope.
@@ -604,14 +648,21 @@ func (m *Model) help(w int) []seg {
 		pos = fmt.Sprintf("%d/%d", m.sel+1, len(m.matches))
 	}
 	right := []seg{{pos, fg(m.th().Desc)}}
+	// Vim mode's mode, with indicator.place help, goes before the keys
+	row := func(keys [][2]string) []seg {
+		if ind := m.indicator("help"); ind != nil {
+			return slices.Concat([]seg{{"  ", style{}}}, ind, m.helpKeys(keys))
+		}
+		return m.helpKeys(keys)
+	}
 	// On a narrow screen the keys go from the end, so that the position stays
 	for len(keys) > 1 {
-		if width(m.helpKeys(keys))+2+width(right) <= w {
+		if width(row(keys))+2+width(right) <= w {
 			break
 		}
 		keys = keys[:len(keys)-1]
 	}
-	return spread(m.helpKeys(keys), right, w)
+	return spread(row(keys), right, w)
 }
 
 // scopeFlash is how long the three scopes show after the scope changed,
@@ -624,8 +675,9 @@ func (m *Model) showScopes() bool {
 	return m.look.Scopes == "tabs" || m.look.Scopes == "menu" && m.now().Before(m.flashUntil)
 }
 
-// modeName is vim mode's mode, for the title; none in insert or without
-// vim mode, where the keys are those of the default mode.
+// modeName is vim mode's mode, as the indicator names it; none without
+// vim mode, and in insert unless indicator.show_insert, where the keys are
+// those of the default mode.
 func (m *Model) modeName() string {
 	if !m.vs.on {
 		return ""
@@ -638,7 +690,47 @@ func (m *Model) modeName() string {
 	case modeVisualLine:
 		return "VISUAL LINE"
 	}
+	if m.vimLook.ShowInsert {
+		return "INSERT"
+	}
 	return ""
+}
+
+// modeColor is the color of vim mode's mode: the scope's with
+// indicator.color fixed, else the mode's own.
+func (m *Model) modeColor() string {
+	t := m.th()
+	if m.vimLook.Color == "fixed" {
+		return t.Scope
+	}
+	switch m.vs.mode {
+	case modeInsert:
+		return t.ModeInsert
+	case modeNormal:
+		return t.ModeNormal
+	}
+	return t.ModeVisual
+}
+
+// indicator is vim mode's mode as it shows at place, in the style of
+// indicator.style; none when it shows elsewhere, or not now.
+func (m *Model) indicator(place string) []seg {
+	name := m.modeName()
+	if name == "" || m.vimLook.Place != place {
+		return nil
+	}
+	st := style{fg: m.modeColor(), bold: true}
+	switch m.vimLook.Style {
+	case "badge":
+		// On the mode's color, the text in the color the theme writes on
+		// its accent
+		return []seg{{" " + name + " ", style{fg: m.th().Visual.fg, bg: st.fg, bold: true}}}
+	case "label":
+		return []seg{{"vim: ", fg(m.th().Desc)}, {strings.ToLower(name), st}}
+	case "statusline":
+		return []seg{{"-- " + name + " --", st}}
+	}
+	return []seg{{name, st}}
 }
 
 // helpKeysFor is the keys the help shows, most needed first, for the mode.

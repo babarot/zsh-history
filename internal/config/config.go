@@ -42,12 +42,30 @@ type Controls struct {
 	Keys map[string][]string `yaml:"keys"`
 }
 
-// Vim is vim mode: whether it is on, and the mode the search opens in.
+// Vim is vim mode: whether it is on, the mode the search opens in, how the
+// mode shows, and the cursor's shape in each mode.
 type Vim struct {
-	Enabled *bool  `yaml:"enabled"`
-	Start   string `yaml:"start"`
+	Enabled     *bool       `yaml:"enabled"`
+	Start       string      `yaml:"start"`
+	Indicator   Indicator   `yaml:"indicator"`
+	CursorStyle CursorStyle `yaml:"cursor_style"`
 	// Keys are the keys of vim mode, by action
 	Keys map[string][]string `yaml:"keys"`
+}
+
+// Indicator is how vim mode's mode shows: its style, whether insert shows
+// too, where it is, and its colors.
+type Indicator struct {
+	Style      string `yaml:"style"`
+	ShowInsert *bool  `yaml:"show_insert"`
+	Place      string `yaml:"place"`
+	Color      string `yaml:"color"`
+}
+
+// CursorStyle is the cursor's shape in insert, and in normal and visual.
+type CursorStyle struct {
+	Insert string `yaml:"insert"`
+	Normal string `yaml:"normal"`
 }
 
 // Path is where the config file is: $ZHIST_CONFIG, or config.yaml under

@@ -16,22 +16,49 @@ var (
 	scopeStyles = []string{"menu", "name", "tabs"}
 )
 
-// vimStarts are the modes vim mode may open in.
-var vimStarts = []string{"insert", "normal"}
+// The values vim mode's config may give.
+var (
+	vimStarts       = []string{"insert", "normal"}
+	indicatorStyles = []string{"text", "badge", "label", "statusline"}
+	indicatorPlaces = []string{"title", "scope", "help"}
+	indicatorColors = []string{"fixed", "per_mode"}
+	cursorStyles    = []string{"keep", "block", "bar", "underline"}
+)
 
 // VimFrom is vim mode as the config's controls.vim gives it: whether it is on,
-// and whether it opens in normal rather than insert. An unknown start is
-// an error, which names the key; the rest is still given.
-func VimFrom(v config.Vim) (on, normal bool, err error) {
+// whether it opens in normal rather than insert, and how it shows. A value
+// it does not know is an error, which names the key; the rest is still
+// given, with the default for what is wrong.
+func VimFrom(v config.Vim) (on, normal bool, look VimLook, err error) {
 	on = v.Enabled != nil && *v.Enabled
-	switch v.Start {
-	case "", "insert":
-	case "normal":
-		normal = true
-	default:
-		err = fmt.Errorf("controls.vim.start: unknown value %q (%s)", v.Start, strings.Join(vimStarts, ", "))
+	look = DefaultVimLook
+	var errs []string
+	// set takes value for to when it is one of valid
+	set := func(key, value string, valid []string, to *string) {
+		switch {
+		case value == "":
+		case slices.Contains(valid, value):
+			*to = value
+		default:
+			errs = append(errs, fmt.Sprintf("controls.vim.%s: unknown value %q (%s)", key, value, strings.Join(valid, ", ")))
+		}
 	}
-	return on, normal, err
+	start := ""
+	set("start", v.Start, vimStarts, &start)
+	normal = start == "normal"
+	i := v.Indicator
+	set("indicator.style", i.Style, indicatorStyles, &look.Style)
+	if i.ShowInsert != nil {
+		look.ShowInsert = *i.ShowInsert
+	}
+	set("indicator.place", i.Place, indicatorPlaces, &look.Place)
+	set("indicator.color", i.Color, indicatorColors, &look.Color)
+	set("cursor_style.insert", v.CursorStyle.Insert, cursorStyles, &look.InsertCursor)
+	set("cursor_style.normal", v.CursorStyle.Normal, cursorStyles, &look.NormalCursor)
+	if len(errs) > 0 {
+		err = fmt.Errorf("%s", strings.Join(errs, "; "))
+	}
+	return on, normal, look, err
 }
 
 // Themes are the names of the themes, sorted.

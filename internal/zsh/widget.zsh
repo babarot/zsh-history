@@ -82,15 +82,16 @@ _zhist_readline() {
 _zhist_apply() {
   local want=$1 fd=$2 line kind rest REPLY
   local -a rows hl
-  local q= c=0 seen=0 end= fm=0 fa=0 ft=0
+  local q= c=0 seen=0 end= fm=0 fa=0 ft=0 fk=0
   local -F deadline=$(( EPOCHREALTIME + 2 ))
   while _zhist_readline $fd $deadline; do
     line=$REPLY
     kind=${line%%$'\t'*}
     rest=${line#*$'\t'}
     case $kind in
-      (s) (( seen = rest == want )); rows=(); hl=(); q= c=0 end= fm=0 fa=0 ft=0 ;;
+      (s) (( seen = rest == want )); rows=(); hl=(); q= c=0 end= fm=0 fa=0 ft=0 fk=0 ;;
       (m) fm=1 ;;
+      (k) fk=$rest ;;
       (t) ft=$rest ;;
       (a) fa=1 ;;
       (q) _zhist_unescape $rest; q=$REPLY ;;
@@ -107,7 +108,7 @@ _zhist_apply() {
         [[ -n $end ]] && return 1
         BUFFER=$q
         CURSOR=$c
-        (( mouse = fm, askpos = askpos || fa ))
+        (( mouse = fm, askpos = askpos || fa, shape = fk ))
         # What the frame shows changes with time: a tick is sent then,
         # unless a key comes first
         (( tickat = ft ? EPOCHREALTIME + ft / 1000.0 : 0 ))
@@ -145,6 +146,12 @@ _zhist_redraw() {
     fi
     (( mouseon = mouse ))
   fi
+  # The cursor's shape for vim mode's mode (DECSCUSR), and the terminal's
+  # own, 0, again when the frame asks for none or the search ends
+  if (( shape != shapeon )); then
+    { print -rn -- $'\e['$shape' q' >$TTY } 2>/dev/null
+    (( shapeon = shape ))
+  fi
   # Where the cursor is, now that ZLE has put it back on the line (CPR,
   # which every terminal answers); the answer comes as keys
   if (( askpos )); then
@@ -158,7 +165,7 @@ _zhist_search() {
   local orig=$BUFFER dir key c ptail= REPLY
   local -i origcursor=$CURSOR
   local -i in=-1 out=-1 pid=0 n=0 interrupted=0 rc=0 pasting=0 cols=0 lines=0
-  local -i mouse=0 mouseon=0 askpos=0 askwait=0
+  local -i mouse=0 mouseon=0 askpos=0 askwait=0 shape=0 shapeon=0
   local -F tickat=0
   typeset -g _zhist_result= _zhist_rbuf=
   _zhist_lines=() _zhist_li=1
@@ -323,7 +330,7 @@ _zhist_search() {
     back+=$c
   done
   [[ -n $back ]] && zle -U -- "$back"
-  (( mouse = 0, askpos = 0 ))
+  (( mouse = 0, askpos = 0, shape = 0 ))
   POSTDISPLAY=
   region_highlight=("${(@)region_highlight:#*memo=zhist}")
   if (( rc == 1 )) && [[ -n $_zhist_result ]]; then

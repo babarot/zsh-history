@@ -56,6 +56,7 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 			m.SetLook(u.look)
 			m.SetMouse(u.mouse)
 			m.SetVim(u.vim, u.normal)
+			m.SetVimLook(u.vimLook)
 			m.SetKeys(u.keys)
 			if err != nil {
 				m.SetNotice(shortConfigError(err))

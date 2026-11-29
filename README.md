@@ -91,7 +91,7 @@ With `controls.vim.enabled: true` in the config, the search opens in insert, whe
 | `Enter`, `^R`, `^X` | as in insert |
 | `Esc` | give the line back |
 
-There is no redo, since `^R` is the scope. The title shows `NORMAL` or `VISUAL` in those modes.
+There is no redo, since `^R` is the scope. The help row starts with the mode, `vim: insert`, `vim: normal` or `vim: visual`, and the cursor is a bar in insert and a block in normal and visual; `controls.vim.indicator` and `controls.vim.cursor_style` in the [config](#config) change both.
 
 ![Vim mode: j and k on the list, then daW, cw, u and a visual selection on the query](docs/vim.gif)
 
@@ -118,6 +118,16 @@ controls:
   vim:
     enabled: false       # vim mode
     start: insert        # the mode the search opens in: insert or normal
+    indicator:           # how the mode shows
+      style: label       # text (NORMAL), badge (NORMAL on its color), label (vim: normal)
+                         # or statusline (-- NORMAL --)
+      show_insert: true  # show insert too, not only normal and visual
+      place: help        # where: help (before the keys), title (after the counts)
+                         # or scope (before the scope)
+      color: per_mode    # per_mode: each mode its own color; fixed: the scope's color
+    cursor_style:        # the cursor's shape: block, bar, underline, or keep the terminal's
+      insert: bar
+      normal: block      # in normal and visual
 ```
 
 `controls.keys` and `controls.vim.keys` change the keys of actions. A list replaces the keys of its action, `[]` leaves it on no key, and a key you write is taken from any action you did not write that had it by default:

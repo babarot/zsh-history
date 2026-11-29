@@ -105,8 +105,21 @@ type keys struct{ send, until string }
 // $EXP/ran.
 func typeKeys(t *testing.T, bin string, history []string, steps []keys) string {
 	t.Helper()
+	return typeKeysWith(t, bin, "", history, steps)
+}
+
+// typeKeysWith is typeKeys with config as zhist's config file, when it is
+// not empty.
+func typeKeysWith(t *testing.T, bin, config string, history []string, steps []keys) string {
+	t.Helper()
 	zsh := zshPath(t)
 	home := tempHome(t)
+	if config != "" {
+		if err := os.MkdirAll(filepath.Join(home, ".config", "zhist"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(home, ".config", "zhist", "config.yaml"), config)
+	}
 	write(t, filepath.Join(home, ".zshrc"), widgetZshrc)
 	write(t, filepath.Join(home, "init.zsh"), Init(Options{}))
 	var hist strings.Builder
@@ -475,6 +488,23 @@ func TestWidgetCancelThenType(t *testing.T) {
 		{"\x03print kept-9\r", "<A 2> "},
 	})
 	if ran != "kept-9\n" {
+		t.Errorf("ran %q", ran)
+	}
+}
+
+// TestWidgetCursorShape checks that the widget gives the terminal the
+// cursor's shape each frame asks for in vim mode, a bar in insert and a
+// block in normal, and the terminal's own back when the search ends. The
+// driver leaves these sequences in, as they hold a space.
+func TestWidgetCursorShape(t *testing.T) {
+	bin := zhistBinary(t)
+	ran := typeKeysWith(t, bin, "controls:\n  vim:\n    enabled: true\n", widgetHistory, []keys{
+		{"\x12", "\x1b[6 q"},
+		{"\x1b", "\x1b[2 q"},
+		{"\x1b", "\x1b[0 q"},
+		{"print shaped >>$EXP/ran\r", "<A 2> "},
+	})
+	if ran != "shaped\n" {
 		t.Errorf("ran %q", ran)
 	}
 }

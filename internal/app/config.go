@@ -20,13 +20,14 @@ func loadLook() (search.Look, error) {
 // ui is what the config's ui gives the search.
 type ui struct {
 	look               search.Look
+	vimLook            search.VimLook
 	mouse, vim, normal bool
 	keys               search.Keymap
 }
 
 // loadUI is the config's ui, with the defaults where it is wrong.
 func loadUI() (ui, error) {
-	u := ui{look: search.DefaultLook, mouse: true, keys: search.DefaultKeys()}
+	u := ui{look: search.DefaultLook, vimLook: search.DefaultVimLook, mouse: true, keys: search.DefaultKeys()}
 	path, err := config.Path()
 	if err != nil {
 		u.keys = search.KeysWithoutHide()
@@ -41,7 +42,7 @@ func loadUI() (ui, error) {
 	}
 	u.mouse = c.Controls.Mouse == nil || *c.Controls.Mouse
 	var vimErr, keysErr error
-	u.vim, u.normal, vimErr = search.VimFrom(c.Controls.Vim)
+	u.vim, u.normal, u.vimLook, vimErr = search.VimFrom(c.Controls.Vim)
 	u.keys, keysErr = search.KeysFrom(c.Controls.Keys, c.Controls.Vim.Keys)
 	u.look, err = search.LookFrom(c.UI)
 	if err = errors.Join(err, vimErr, keysErr); err != nil {

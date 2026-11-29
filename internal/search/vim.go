@@ -108,6 +108,25 @@ func (m *Model) SetVim(on, normal bool) {
 	}
 }
 
+// SetVimLook sets how vim mode shows. A value it does not know keeps the
+// default; VimFrom makes a VimLook from the config, and says what it does
+// not know.
+func (m *Model) SetVimLook(l VimLook) {
+	d := DefaultVimLook
+	pick := func(value string, valid []string, to *string) {
+		if slices.Contains(valid, value) {
+			*to = value
+		}
+	}
+	pick(l.Style, indicatorStyles, &d.Style)
+	pick(l.Place, indicatorPlaces, &d.Place)
+	pick(l.Color, indicatorColors, &d.Color)
+	pick(l.InsertCursor, cursorStyles, &d.InsertCursor)
+	pick(l.NormalCursor, cursorStyles, &d.NormalCursor)
+	d.ShowInsert = l.ShowInsert
+	m.vimLook = d
+}
+
 // keyName is a key as vim mode names it: the character it types, else its
 // name, such as esc or ctrl+r.
 func keyName(k tea.KeyPressMsg) string {

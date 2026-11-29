@@ -62,8 +62,8 @@ func TestKeysVim(t *testing.T) {
 	m := keysModel(t, nil, map[string][]string{"down": {"ctrl+j"}, "normal": {"ctrl+o"}, "top": {}}, true)
 	f := run(t, m, "\x0f", "\x0a", "g", "g")
 	// ctrl+o leaves insert (esc, no longer normal, cancels as controls.keys has it)
-	if !strings.Contains(f[1].rows[0], "NORMAL") {
-		t.Fatalf("ctrl+o: title %q", f[1].rows[0])
+	if shownMode(f[1].rows) != "normal" {
+		t.Fatalf("ctrl+o: help %q", f[1].rows[len(f[1].rows)-1])
 	}
 	if got := selected(f[2].rows); got != "bb" {
 		t.Errorf("ctrl+j selects %q", got)
@@ -89,8 +89,8 @@ func TestKeysDotIgnoresListActions(t *testing.T) {
 	// . ends in normal with a rebound normal key too
 	m = keysModel(t, nil, map[string][]string{"normal": {"ctrl+o"}}, true)
 	f := run(t, m, "a", "\x0f", ".")
-	if last := f[len(f)-1]; last.query != "aa" || !strings.Contains(last.rows[0], "NORMAL") {
-		t.Errorf("query %q, title %q", last.query, last.rows[0])
+	if last := f[len(f)-1]; last.query != "aa" || shownMode(last.rows) != "normal" {
+		t.Errorf("query %q, help %q", last.query, last.rows[len(last.rows)-1])
 	}
 }
 
