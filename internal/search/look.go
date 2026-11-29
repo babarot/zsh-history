@@ -182,7 +182,7 @@ func (m *Model) layout() [][]seg {
 }
 
 func (m *Model) title(w int) []seg {
-	left, right := m.titleLeft(), m.titleRight()
+	left, right := m.titleLeft(), m.titleRightIn(w)
 	var notes []seg
 	if m.notice != "" {
 		notes = append(notes, seg{"  " + m.notice, fg(m.th().Failure)})
@@ -209,8 +209,23 @@ func (m *Model) titleLeft() []seg {
 	return left
 }
 
+// titleRightIn is the title's end in a row of w columns: the three scopes,
+// when they show, keep their room, and the place goes first.
+func (m *Model) titleRightIn(w int) []seg {
+	right := m.titleRight()
+	if m.showScopes() && width(m.titleLeft())+2+width(right) > w {
+		return m.scopesOnly()
+	}
+	return right
+}
+
 // titleRight is the title's end: the place, and the scope.
 func (m *Model) titleRight() []seg {
+	return append(m.titlePlace(), m.scopesOnly()...)
+}
+
+// titlePlace is the place of dir or repo, before the scope.
+func (m *Model) titlePlace() []seg {
 	var right []seg
 	switch m.scope {
 	case history.Dir:
@@ -222,6 +237,12 @@ func (m *Model) titleRight() []seg {
 		}
 		right = append(right, seg{shortPath(r, 28) + "  ", fg(m.th().Desc)})
 	}
+	return right
+}
+
+// scopesOnly is the scope: the three, or the name of the one in use.
+func (m *Model) scopesOnly() []seg {
+	var right []seg
 	if m.showScopes() {
 		// The three, the one in use set off as visual sets off a selection
 		for i, s := range history.Scopes {

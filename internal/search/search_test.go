@@ -615,3 +615,14 @@ func TestTickMessage(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+func TestScopeFlashNarrow(t *testing.T) {
+	// On a narrow screen the place gives way to the three scopes
+	m := New(Of(commands), history.Repo, "", 60, 30)
+	m.SetPlace(history.Where{Dir: "/x", Repo: "github.com/someone/a-long-repository-name"})
+	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	title := plain(m.layout()[0])
+	if !strings.HasSuffix(title, " global │ dir │ repo ") || strings.Contains(title, "someone") {
+		t.Errorf("%q", title)
+	}
+}

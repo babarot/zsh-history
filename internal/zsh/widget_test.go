@@ -424,3 +424,19 @@ func TestWidgetShowsWhyItFailed(t *testing.T) {
 		t.Errorf("took %v", d)
 	}
 }
+
+// TestWidgetTick changes the scope, whose title shows the three scopes for
+// a moment: "scope: dir" comes back only when the widget sends the tick
+// the frame asked for.
+func TestWidgetTick(t *testing.T) {
+	bin := zhistBinary(t)
+	ran := typeKeys(t, bin, widgetHistory, []keys{
+		{"\x12", "scope: global"},
+		{"\x12", "scope: dir"},
+		{"\x1b", "sleep 0.3"},
+		{"print ticked >>$EXP/ran\r", "<A 2> "},
+	})
+	if ran != "ticked\n" {
+		t.Errorf("ran %q", ran)
+	}
+}
