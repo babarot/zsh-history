@@ -77,6 +77,9 @@ func TestVimEditing(t *testing.T) {
 		{". makes a pasted insert again", "aa bb", "\x1b0cw\x1b[200~xyz\x1b[201~\x1bw.", "xyz xyz", "6"},
 		{"s on nothing", "", "\x1bsab\x1b", "ab", "1"},
 		{"C on nothing", "", "\x1bCab\x1b", "ab", "1"},
+		{". stops where its text object is not", `a "b" cc dd`, "\x1b0ci\"x\x1b$.", `a "x" cc dd`, "10"},
+		{". stops where its find fails", "ab cb", "\x1b0cfbx\x1b$.", "x cb", "3"},
+		{"a pasted key name is text", "aa bb", "\x1b0i\x1b[200~enter\x1b[201~\x1bw.", "enteraa enterbb", "12"},
 		{". makes the first insert again", "", "ab\x1b.", "aabb", "2"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -197,5 +200,18 @@ func TestVimRepeatSkipsListKeys(t *testing.T) {
 	last := f[len(f)-1]
 	if last.query != "x x cc" || !strings.HasSuffix(last.rows[0], "scope: dir") {
 		t.Errorf("query %q, title %q", last.query, last.rows[0])
+	}
+}
+
+func TestVimRepeatSkipsListKeysInVisual(t *testing.T) {
+	// ctrl+x and j in visual are not made again by .: only the delete
+	list := []history.Command{{Text: "xyz a"}, {Text: "xyz b"}, {Text: "xyz c"}, {Text: "xyz d"}}
+	m := New(Of(list), history.Global, "xyz", 80, 30)
+	hidden := 0
+	m.OnHide(func(history.Command) error { hidden++; return nil }, 0)
+	m.SetVim(true)
+	f := run(t, m, splitKeys("\x1b0v\x18jd.")...)
+	if last := f[len(f)-1]; last.query != "z" || hidden != 1 {
+		t.Errorf("query %q, hidden %d", last.query, hidden)
 	}
 }

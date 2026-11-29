@@ -50,6 +50,24 @@ type vimState struct {
 	cmd, last []tea.KeyPressMsg
 	inserting bool
 	replaying bool
+	// failed is set when a command could not be done, as an operator on a
+	// text object that is not there; . stops making the change there, so
+	// that the text it typed does not run as commands
+	failed bool
+}
+
+// textKeys are the keys that type text, one a character, as . makes a
+// paste again: never a key's name, such as enter. What insert would make
+// a space is a space.
+func textKeys(text string) []tea.KeyPressMsg {
+	var keys []tea.KeyPressMsg
+	for _, r := range text {
+		if unicode.IsControl(r) {
+			r = ' '
+		}
+		keys = append(keys, tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	return keys
 }
 
 type snapshot struct {
@@ -98,8 +116,9 @@ func (m *Model) vimKey(k tea.KeyPressMsg) {
 		}
 		m.normalKey(k)
 	default:
-		// A change made in visual is made again by its keys from the v
-		if !v.inserting && !v.replaying {
+		// A change made in visual is made again by its keys from the v:
+		// not those that act on the list, j and k among them there
+		if name := keyName(k); !v.inserting && !v.replaying && editsQuery(name) && name != "j" && name != "k" {
 			v.cmd = append(v.cmd, k)
 		}
 		m.visualKey(k)
@@ -128,6 +147,9 @@ func (m *Model) pasteStart() {
 	if v.mode != modeNormal {
 		v.mode = modeNormal
 	}
+	if !v.replaying {
+		v.cmd = nil
+	}
 	m.save()
 }
 
@@ -139,11 +161,9 @@ func (m *Model) pastedKey(k tea.KeyPressMsg) {
 	if v.mode == modeInsert && v.inserting && !v.replaying {
 		switch k.String() {
 		case "enter", "ctrl+j", "tab":
-			v.cmd = append(v.cmd, tea.KeyPressMsg{Code: ' ', Text: " "})
+			v.cmd = append(v.cmd, textKeys(" ")...)
 		default:
-			if k.Text != "" {
-				v.cmd = append(v.cmd, tea.KeyPressMsg{Text: k.Text})
-			}
+			v.cmd = append(v.cmd, textKeys(k.Text)...)
 		}
 	}
 	m.key(k)
@@ -156,12 +176,15 @@ func (m *Model) paste(text string) {
 	v := &m.vs
 	if v.mode == modeInsert {
 		if v.inserting && !v.replaying {
-			v.cmd = append(v.cmd, tea.KeyPressMsg{Text: text})
+			v.cmd = append(v.cmd, textKeys(text)...)
 		}
 		m.insert(text)
 		return
 	}
 	v.count, v.op, v.pending = 0, 0, ""
+	if !v.replaying {
+		v.cmd = nil
+	}
 	m.save()
 	m.insert(text)
 	if v.mode != modeNormal {
@@ -387,9 +410,16 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 	case ".":
 		m.idle()
 		last := v.last
-		v.replaying = true
+		v.replaying, v.failed = true, false
 		for _, key := range last {
 			m.vimKey(key)
+			if v.failed {
+				// What it would type is not typed: back to normal
+				if v.mode == modeInsert {
+					m.toNormal()
+				}
+				break
+			}
 		}
 		v.replaying = false
 	default:
@@ -424,6 +454,7 @@ func (m *Model) pendingKey(name string) {
 		n := max(1, v.count)
 		v.count = 0
 		if len(r) != 1 || m.pos+n > len(m.query) {
+			v.failed = true
 			m.idle()
 			return
 		}
@@ -436,6 +467,7 @@ func (m *Model) pendingKey(name string) {
 	case strings.Contains("ftFT", p):
 		r := []rune(name)
 		if len(r) != 1 {
+			v.failed = v.op != 0
 			v.op, v.count = 0, 0
 			m.idle()
 			return
@@ -444,13 +476,12 @@ func (m *Model) pendingKey(name string) {
 		m.motionDone(";")
 	case p == "i" || p == "a":
 		r := []rune(name)
-		if len(r) != 1 {
-			v.op = 0
-			m.idle()
-			return
+		s, e, ok := 0, 0, len(r) == 1
+		if ok {
+			s, e, ok = textObject(m.query, m.pos, p == "a", r[0])
 		}
-		s, e, ok := textObject(m.query, m.pos, p == "a", r[0])
 		if !ok {
+			v.failed = true
 			v.op = 0
 			m.idle()
 			return
@@ -499,6 +530,9 @@ func (m *Model) motionDone(name string) {
 		inclusive, ok = true, true
 	}
 	if !ok {
+		if v.op != 0 {
+			v.failed = true
+		}
 		v.op = 0
 		m.idle()
 		return
