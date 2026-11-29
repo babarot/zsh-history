@@ -143,12 +143,12 @@ func (m *Model) vimKey(k tea.KeyPressMsg) {
 	// In insert only the keys that edit the query, and the one that ends
 	// the change, are made again by .: not the scope, hiding, or moving in
 	// the list, whichever keys those are on
-	if v.inserting && !v.replaying && (km.isNormal(k.String()) || !listAction(km.mainAction(k.String()))) {
+	if v.inserting && !v.replaying && (km.isToNormal(k.String()) || !listAction(km.insertAction(k.String()))) {
 		v.cmd = append(v.cmd, k)
 	}
 	switch v.mode {
 	case modeInsert:
-		if km.isNormal(k.String()) {
+		if km.isToNormal(k.String()) {
 			m.toNormal()
 			return
 		}
@@ -169,7 +169,7 @@ func (m *Model) vimKey(k tea.KeyPressMsg) {
 			switch {
 			case v.pending == "" && isCountDigit(name, v.count):
 				v.countKeys = append(v.countKeys, k)
-			case v.pending != "" || km.isNormal(k.String()) || !listAction(km.vimAction(k.String())):
+			case v.pending != "" || km.isToNormal(k.String()) || !listAction(km.normalAction(k.String())):
 				v.cmd = append(append(v.cmd, v.countKeys...), k)
 				v.countKeys = nil
 			default:
@@ -316,7 +316,7 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 		return
 	}
 	// The keys of the list and the search come before vim's grammar
-	if a := m.keys().vimAction(k.String()); a != "" {
+	if a := m.keys().normalAction(k.String()); a != "" {
 		if a == actCancel && (v.op != 0 || v.count != 0) {
 			// As in vim: what waits is dropped first
 			v.op, v.count = 0, 0
@@ -479,14 +479,14 @@ func (m *Model) pendingKey(name string) {
 	v.pending = ""
 	// A key that types a character is the argument f, t or r waits for,
 	// even when it is a cancel key too
-	if name == "esc" || m.keys().vimAction(name) == actCancel && len([]rune(name)) != 1 {
+	if name == "esc" || m.keys().normalAction(name) == actCancel && len([]rune(name)) != 1 {
 		v.op, v.count = 0, 0
 		m.idle()
 		return
 	}
 	switch {
 	case p == "g":
-		if name == "g" && m.keys().vimAction("gg") == actTop {
+		if name == "g" && m.keys().normalAction("gg") == actTop {
 			m.match()
 			m.sel = 0
 		}
@@ -692,12 +692,12 @@ func (m *Model) visualKey(k tea.KeyPressMsg) {
 		return
 	}
 	s, e := m.selection()
-	if m.keys().isNormal(k.String()) {
+	if m.keys().isToNormal(k.String()) {
 		m.toNormal()
 		m.idle()
 		return
 	}
-	if a := m.keys().vimAction(k.String()); a != "" {
+	if a := m.keys().normalAction(k.String()); a != "" {
 		m.listDo(a)
 		return
 	}

@@ -132,7 +132,7 @@ controls:
       normal: block      # in normal and visual
 ```
 
-`controls.keys` and `controls.vim.keys` change the keys of actions. A list replaces the keys of its action, `[]` leaves it on no key, and a key you write is taken from any action you did not write that had it by default:
+`controls.keys` changes the keys of actions in the default mode, and in vim's insert too. `controls.vim.keys` changes those of vim: `insert` writes over `controls.keys` in insert only, `normal` gives the keys of normal and visual, and `to_normal` the keys that leave insert and visual for normal. A list replaces the keys of its action, `[]` leaves it on no key, and a key you write is taken from any action you did not write that had it by default:
 
 ```yaml
 controls:
@@ -141,15 +141,19 @@ controls:
     hide: [ctrl+d]
   vim:
     keys:
-      normal: [ctrl+o]   # leave insert with ctrl+o rather than esc
+      to_normal: [ctrl+o]  # leave insert with ctrl+o rather than esc
+      normal:
+        down: [j, down, tab]
 ```
+
+A key works only in the modes whose section has it: to have `tab` move down in both insert and normal, as above, write it in `controls.keys` (or `insert`) and in `normal`. Insert's keys are what `controls.keys` would give with `insert`'s actions written there, so one key on two actions of the two is an error. The keys of `to_normal` are not taken from other actions, nor others from them: `esc` leaves insert and visual, and still cancels in normal.
 
 <details>
 <summary>The actions and their default keys</summary>
 
 ```yaml
 controls:
-  keys:                  # the default mode, and vim's insert
+  keys:                  # the default mode, and vim's insert unless insert writes them
     accept: [enter]
     cancel: [esc, ctrl+c]
     up: [up, ctrl+p]
@@ -172,22 +176,24 @@ controls:
     delete_to_end: [ctrl+k]
   vim:
     keys:
-      normal: [esc]      # leave insert and visual for normal
-      accept: [enter]    # the rest act in normal and visual
-      cancel: [esc, ctrl+c]
-      up: [k, up]
-      down: [j, down]
-      page_up: [ctrl+b, pgup]
-      page_down: [ctrl+f, pgdown]
-      top: [gg]
-      bottom: [G]
-      scope: [ctrl+r]
-      hide: [ctrl+x]
+      to_normal: [esc]   # leave insert and visual for normal
+      insert: {}         # the actions of controls.keys, in insert only
+      normal:            # normal and visual
+        accept: [enter]
+        cancel: [esc, ctrl+c]
+        up: [k, up]
+        down: [j, down]
+        page_up: [ctrl+b, pgup]
+        page_down: [ctrl+f, pgdown]
+        top: [gg]
+        bottom: [G]
+        scope: [ctrl+r]
+        hide: [ctrl+x]
 ```
 
 </details>
 
-Keys are named as `enter`, `esc`, `tab`, `space`, `up`, `pgup`, `f1`, `ctrl+r`, `alt+b`, or a character. A key that types text cannot be given to an action of the default mode or insert, nor one of vim's grammar (its motions, operators and edits, which keep their keys) to an action of normal.
+Keys are named as `enter`, `esc`, `tab`, `space`, `up`, `pgup`, `f1`, `ctrl+r`, `alt+b`, or a character. A key that types text cannot be given to an action of the default mode or insert, nor to `to_normal`, nor one of vim's grammar (its motions, operators and edits, which keep their keys) to an action of normal or to `to_normal`.
 
 A key or value zhist does not know is an error: the search still opens, with the defaults where the file is wrong, and says what is wrong in its title. When the keys have an error, or the file cannot be read, all keys are the defaults but hide is on no key, so that a key you moved it off does not hide a command. `zhist doctor` checks the file.
 

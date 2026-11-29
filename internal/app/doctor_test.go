@@ -120,6 +120,8 @@ func TestDoctorConfig(t *testing.T) {
 		{"vim as a bool", "controls:\n  vim: true\n", 1, "[2:"},
 		{"unknown key action", "controls:\n  keys:\n    hid: [ctrl+x]\n", 1, `controls.keys: unknown action "hid"`},
 		{"flow control key", "controls:\n  keys:\n    hide: [ctrl+s]\n", 0, "flow control"},
+		{"flow control key in vim", "controls:\n  vim:\n    keys:\n      to_normal: [ctrl+q]\n", 0, "controls.vim.keys.to_normal: ctrl+q"},
+		{"vim keys of v0.2.0", "controls:\n  vim:\n    keys:\n      normal: [ctrl+o]\n", 1, "are now controls.vim.keys.to_normal"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			doctorEnv(t, "share_history extended_history hist_save_by_copy", "record search", "truecolor")
@@ -162,5 +164,21 @@ func TestBrokenConfigUnbindsHide(t *testing.T) {
 	m.Update(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
 	if hidden != 0 {
 		t.Errorf("ctrl+x hid with a broken config")
+	}
+}
+
+func TestVimKeysOfOldConfigKeepVim(t *testing.T) {
+	// The keys of v0.2.0 are an error of the keys: vim mode and the look
+	// still hold
+	doctorEnv(t, "share_history", "record search", "truecolor")
+	if err := os.WriteFile(os.Getenv("ZHIST_CONFIG"), []byte("ui:\n  theme: nord\ncontrols:\n  vim:\n    enabled: true\n    keys:\n      down: [ctrl+j]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u, err := loadUI()
+	if err == nil || !strings.Contains(err.Error(), "controls.vim.keys.down: the actions of normal and visual are now under controls.vim.keys.normal") {
+		t.Fatalf("error %v", err)
+	}
+	if !u.vim || u.look.Theme != "nord" {
+		t.Errorf("vim %v, look %+v", u.vim, u.look)
 	}
 }
