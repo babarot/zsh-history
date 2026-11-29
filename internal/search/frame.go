@@ -57,10 +57,10 @@ func (m *Model) writeScreen(b *bufio.Writer) {
 			m.asked = append(m.asked, asked{query: slices.Clone(m.query), pos: m.pos})
 		}
 	}
-	// What visual selects, on BUFFER, in the colors of a match's background
+	// What visual selects, on BUFFER
 	if m.vs.on && (m.vs.mode == modeVisual || m.vs.mode == modeVisualLine) {
 		if s, e := m.selection(); s < e {
-			fmt.Fprintf(b, "h\t%d\t%d\t%s\n", s, e, m.th().MatchBg.zle())
+			fmt.Fprintf(b, "h\t%d\t%d\t%s\n", s, e, m.th().Visual.zle())
 		}
 	}
 	// POSTDISPLAY follows BUFFER, and each row a newline
