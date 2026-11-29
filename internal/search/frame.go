@@ -24,6 +24,8 @@ import (
 //	                         the terminal, and off when the search ends
 //	a                        once drawn, ask the terminal where the cursor
 //	                         is, and send the answer as keys
+//	t <ms>                   if no key comes within ms, send a tick: what
+//	                         the frame shows changes with time then
 //	r <command>              accepted: the last frame
 //	x                        canceled: the last frame
 func (m *Model) WriteFrame(w io.Writer, n int) error {
@@ -44,6 +46,9 @@ func (m *Model) WriteFrame(w io.Writer, n int) error {
 
 func (m *Model) writeScreen(b *bufio.Writer) {
 	fmt.Fprintf(b, "q\t%s\nc\t%d\n", records.Escape(string(m.query)), m.pos)
+	if left := m.flashUntil.Sub(m.now()); left > 0 && m.look.Scopes != "tabs" {
+		fmt.Fprintf(b, "t\t%d\n", left.Milliseconds()+1)
+	}
 	if m.mouse {
 		fmt.Fprint(b, "m\n")
 		// The command line took more or fewer lines: the screen may have

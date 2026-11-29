@@ -201,7 +201,7 @@ func TestVimRepeatSkipsListKeys(t *testing.T) {
 	// again by .: only the change to the query is
 	f := vimRun(t, "aa bb cc", splitKeys("\x1b0cwx\x12\x1b[A\x1bw.")...)
 	last := f[len(f)-1]
-	if last.query != "x x cc" || !strings.HasSuffix(last.rows[0], "scope: dir") {
+	if last.query != "x x cc" || scopeOf(last) != "dir" {
 		t.Errorf("query %q, title %q", last.query, last.rows[0])
 	}
 }

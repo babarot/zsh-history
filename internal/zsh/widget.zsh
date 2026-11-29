@@ -82,15 +82,16 @@ _zhist_readline() {
 _zhist_apply() {
   local want=$1 fd=$2 line kind rest REPLY
   local -a rows hl
-  local q= c=0 seen=0 end= fm=0 fa=0
+  local q= c=0 seen=0 end= fm=0 fa=0 ft=0
   local -F deadline=$(( EPOCHREALTIME + 2 ))
   while _zhist_readline $fd $deadline; do
     line=$REPLY
     kind=${line%%$'\t'*}
     rest=${line#*$'\t'}
     case $kind in
-      (s) (( seen = rest == want )); rows=(); hl=(); q= c=0 end= fm=0 fa=0 ;;
+      (s) (( seen = rest == want )); rows=(); hl=(); q= c=0 end= fm=0 fa=0 ft=0 ;;
       (m) fm=1 ;;
+      (t) ft=$rest ;;
       (a) fa=1 ;;
       (q) _zhist_unescape $rest; q=$REPLY ;;
       (c) c=$rest ;;
@@ -107,6 +108,9 @@ _zhist_apply() {
         BUFFER=$q
         CURSOR=$c
         (( mouse = fm, askpos = askpos || fa ))
+        # What the frame shows changes with time: a tick is sent then,
+        # unless a key comes first
+        (( tickat = ft ? EPOCHREALTIME + ft / 1000.0 : 0 ))
         POSTDISPLAY=$'\n'${(pj:\n:)rows}
         # fast-syntax-highlighting colors only after a widget it wrapped;
         # run it here so the query is colored while typing. It sets
@@ -155,6 +159,7 @@ _zhist_search() {
   local -i origcursor=$CURSOR
   local -i in=-1 out=-1 pid=0 n=0 interrupted=0 rc=0 pasting=0 cols=0 lines=0
   local -i mouse=0 mouseon=0 askpos=0 askwait=0
+  local -F tickat=0
   typeset -g _zhist_result= _zhist_rbuf=
   _zhist_lines=() _zhist_li=1
   if (( ! $+commands[zhist] )); then
@@ -206,6 +211,14 @@ _zhist_search() {
       # look at the flag between them
       if ! read -t 0.1 -k key; then
         (( interrupted )) && break
+        if (( tickat && EPOCHREALTIME >= tickat )); then
+          (( tickat = 0 ))
+          print -r -u $in -- "$(( ++n )) tick" 2>/dev/null || break
+          _zhist_apply $n $out
+          rc=$?
+          (( rc )) && break
+          _zhist_redraw
+        fi
         continue
       fi
       # The rest of an escape sequence, which may come a moment later. Only

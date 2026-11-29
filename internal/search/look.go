@@ -222,16 +222,18 @@ func (m *Model) titleRight() []seg {
 		}
 		right = append(right, seg{shortPath(r, 28) + "  ", fg(m.th().Desc)})
 	}
-	if m.look.Scopes == "tabs" {
+	if m.showScopes() {
+		// The three, the one in use set off as visual sets off a selection
 		for i, s := range history.Scopes {
 			if i > 0 {
-				right = append(right, seg{"  ", style{}})
+				right = append(right, seg{"│", fg(m.th().Rule)})
 			}
 			st := fg(m.th().Dim)
 			if s == m.scope {
-				st = style{fg: m.th().Scope, bold: true}
+				st = m.th().Visual
+				st.bold = true
 			}
-			right = append(right, seg{s.String(), st})
+			right = append(right, seg{" " + s.String() + " ", st})
 		}
 	} else {
 		right = append(right, seg{"scope: ", fg(m.th().Desc)}, seg{m.scope.String(), style{fg: m.th().Scope, bold: true}})
@@ -570,6 +572,16 @@ func (m *Model) help(w int) []seg {
 		keys = keys[:len(keys)-1]
 	}
 	return spread(m.helpKeys(keys), right, w)
+}
+
+// scopeFlash is how long the three scopes show after the scope changed,
+// before the title shows the name of the one in use alone again.
+const scopeFlash = 2 * time.Second
+
+// showScopes reports whether the title shows the three scopes: always with
+// scopes: tabs, else for a moment after the scope changed.
+func (m *Model) showScopes() bool {
+	return m.look.Scopes == "tabs" || m.now().Before(m.flashUntil)
 }
 
 // modeName is vim mode's mode, for the title; none in insert or without

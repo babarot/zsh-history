@@ -31,6 +31,9 @@ type Model struct {
 	// notice is about the config, shown for the whole search, unlike
 	// failure, which the next key clears
 	notice string
+	// flashUntil is when the three scopes, shown as the scope changed,
+	// give way to the name of the one in use
+	flashUntil time.Time
 	// vs is vim mode's state
 	vs vimState
 	// mouse is whether the mouse is on; ask makes the next frame ask where
@@ -213,6 +216,8 @@ func (m *Model) Update(msg tea.Msg) {
 		default:
 			m.key(msg)
 		}
+	case TickMsg:
+		// Time passed: the frame for it shows what the time changed
 	case SizeMsg:
 		m.resize(msg.Columns, msg.Lines)
 		m.ask = m.mouse
@@ -270,8 +275,10 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		m.match()
 		m.sel = min(sel, max(0, len(m.matches)-1))
 	case "ctrl+r":
-		// The key that opened the search, pressed again, as in atuin
+		// The key that opened the search, pressed again, as in atuin. The
+		// three show for a moment, so that one sees where it went
 		m.nextScope()
+		m.flashScopes()
 	case "up", "ctrl+p":
 		m.sel = max(0, m.sel-1)
 	case "down", "ctrl+n":
@@ -340,6 +347,9 @@ func (m *Model) setScope(scope history.Scope) {
 func (m *Model) nextScope() {
 	m.setScope(history.Scopes[(slices.Index(history.Scopes, m.scope)+1)%len(history.Scopes)])
 }
+
+// flashScopes shows the three scopes for a moment, as the scope changed.
+func (m *Model) flashScopes() { m.flashUntil = m.now().Add(scopeFlash) }
 
 // isWordRune is what readline's words are made of: letters and digits.
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
