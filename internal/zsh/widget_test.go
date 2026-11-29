@@ -446,17 +446,21 @@ func TestWidgetTick(t *testing.T) {
 // it: ^C at the prompt then throws the line away, as zsh does on SIGINT.
 func TestWidgetRestoresSignalKeys(t *testing.T) {
 	bin := zhistBinary(t)
-	for _, end := range []string{"\x1b", "\x03", "\r"} {
-		ran := typeKeys(t, bin, widgetHistory, []keys{
-			{"\x12", "scope: global"},
-			{end, "sleep 0.3"},
-			{"\x15print bad >>$EXP/ran", "bad"},
-			{"\x03", "<A 2> "},
-			{"print good >>$EXP/ran\r", "<A 3> "},
+	for name, end := range map[string]string{"esc": "\x1b", "ctrl+c": "\x03", "enter": "\r"} {
+		t.Run(name, func(t *testing.T) {
+			// The search must have ended before the next keys, which would
+			// otherwise go into its query: a slow runner took over 0.3 s
+			ran := typeKeys(t, bin, widgetHistory, []keys{
+				{"\x12", "scope: global"},
+				{end, "sleep 1"},
+				{"\x15print bad >>$EXP/ran", "bad"},
+				{"\x03", "<A 2> "},
+				{"print good >>$EXP/ran\r", "<A 3> "},
+			})
+			if ran != "good\n" {
+				t.Errorf("ran %q", ran)
+			}
 		})
-		if ran != "good\n" {
-			t.Errorf("%q: ran %q", end, ran)
-		}
 	}
 }
 
