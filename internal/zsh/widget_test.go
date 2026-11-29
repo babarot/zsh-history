@@ -189,10 +189,13 @@ func TestWidget(t *testing.T) {
 // other shell is a job that appends to $HISTFILE a second later, as zsh
 // does, with the time it started.
 func TestWidgetUntil(t *testing.T) {
+	// The other shell saves two seconds on: times are in seconds, so one
+	// second on would fall in the second of the prompt after mine-1 when
+	// the first prompt came late in its second
 	ran := typeKeys(t, zhistBinary(t), widgetHistory, []keys{
-		{`(sleep 1; print -r -- ": $EPOCHSECONDS:0;print other-9 >>\$EXP/ran" >>$EXP/hist) &!` + "\r", "<A 2> "},
+		{`(sleep 2; print -r -- ": $EPOCHSECONDS:0;print other-9 >>\$EXP/ran" >>$EXP/hist) &!` + "\r", "<A 2> "},
 		{"print mine-1 >>$EXP/ran\r", "<A 3> "},
-		{"", "sleep 2.5"},
+		{"", "sleep 3.5"},
 		// Saved since the last prompt: not there yet
 		{"\x12", "6 of 6"},
 		{"\x1b", "sleep 0.3"},
