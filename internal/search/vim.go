@@ -91,11 +91,17 @@ type snapshot struct {
 	pos   int
 }
 
-// SetVim turns vim mode on or off. It starts in insert, which is a change
-// as one made with i: u takes it back, and . makes it again.
-func (m *Model) SetVim(on bool) {
+// SetVim turns vim mode on or off, opening in normal or else in insert.
+// Opening in insert is a change as one made with i: u takes it back, and .
+// makes it again.
+func (m *Model) SetVim(on, normal bool) {
 	m.vs = vimState{on: on}
-	if on {
+	switch {
+	case !on:
+	case normal:
+		m.vs.mode = modeNormal
+		m.clampNormal()
+	default:
 		m.save()
 		m.vs.inserting = true
 		m.vs.cmd = []tea.KeyPressMsg{{Code: 'i', Text: "i"}}

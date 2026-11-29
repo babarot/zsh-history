@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/babarot/zsh-history/internal/config"
 	"github.com/babarot/zsh-history/internal/history"
 )
 
@@ -12,7 +13,7 @@ import (
 func vimRun(t *testing.T, query string, keys ...string) []frame {
 	t.Helper()
 	m := New(Of(commands), history.Global, query, 80, 30)
-	m.SetVim(true)
+	m.SetVim(true, false)
 	return run(t, m, keys...)
 }
 
@@ -211,7 +212,7 @@ func TestVimRepeatSkipsListKeysInVisual(t *testing.T) {
 	m := New(Of(list), history.Global, "xyz", 80, 30)
 	hidden := 0
 	m.OnHide(func(history.Command) error { hidden++; return nil }, 0)
-	m.SetVim(true)
+	m.SetVim(true, false)
 	f := run(t, m, splitKeys("\x1b0v\x18jd.")...)
 	if last := f[len(f)-1]; last.query != "z" || hidden != 1 {
 		t.Errorf("query %q, hidden %d", last.query, hidden)
@@ -263,5 +264,33 @@ func TestVimPasteDropsHeldCount(t *testing.T) {
 	// . deletes the two characters vl selected, not four
 	if last := f[len(f)-1]; len(last.query) != len("aa bb cc dd ee ff")-2 {
 		t.Errorf("query %q", last.query)
+	}
+}
+
+func TestVimStartsInNormal(t *testing.T) {
+	m := New(Of(commands), history.Global, "git log", 80, 30)
+	m.SetVim(true, true)
+	f := run(t, m, "j", "0", "x")
+	if !strings.Contains(f[0].rows[0], "NORMAL") || f[0].cursor != "6" {
+		t.Errorf("first frame: title %q cursor %s", f[0].rows[0], f[0].cursor)
+	}
+	if got := selected(f[1].rows); got != "git log --oneline" {
+		t.Errorf("j selects %q", got)
+	}
+	if last := f[len(f)-1]; last.query != "it log" {
+		t.Errorf("query %q", last.query)
+	}
+}
+
+func TestVimFrom(t *testing.T) {
+	yes := true
+	if on, normal, err := VimFrom(config.Vim{Enabled: &yes, Start: "normal"}); !on || !normal || err != nil {
+		t.Errorf("normal: %v %v %v", on, normal, err)
+	}
+	if on, normal, err := VimFrom(config.Vim{}); on || normal || err != nil {
+		t.Errorf("none: %v %v %v", on, normal, err)
+	}
+	if _, _, err := VimFrom(config.Vim{Start: "visual"}); err == nil || !strings.Contains(err.Error(), `ui.vim.start: unknown value "visual" (insert, normal)`) {
+		t.Errorf("unknown: %v", err)
 	}
 }

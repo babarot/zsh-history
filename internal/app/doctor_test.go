@@ -110,6 +110,8 @@ func TestDoctorConfig(t *testing.T) {
 		{"valid", "ui:\n  theme: nord\n", 0, "is valid"},
 		{"unknown key", "ui:\n  tint: red\n", 1, "tint"},
 		{"unknown value", "ui:\n  theme: solarized\n", 1, `ui.theme: unknown value "solarized"`},
+		{"unknown vim start", "ui:\n  vim:\n    start: visual\n", 1, `ui.vim.start: unknown value "visual"`},
+		{"vim as a bool", "ui:\n  vim: true\n", 1, "[2:"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			doctorEnv(t, "share_history extended_history hist_save_by_copy", "record search", "truecolor")

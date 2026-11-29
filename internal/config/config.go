@@ -32,7 +32,13 @@ type UI struct {
 	CursorRow   *bool     `yaml:"cursor_row"`
 	Scopes      string    `yaml:"scopes"`
 	Mouse       *bool     `yaml:"mouse"`
-	Vim         *bool     `yaml:"vim"`
+	Vim         Vim       `yaml:"vim"`
+}
+
+// Vim is vim mode: whether it is on, and the mode the search opens in.
+type Vim struct {
+	Enabled *bool  `yaml:"enabled"`
+	Start   string `yaml:"start"`
 }
 
 // Path is where the config file is: $ZHIST_CONFIG, or config.yaml under

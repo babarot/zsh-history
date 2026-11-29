@@ -17,11 +17,11 @@ func write(t *testing.T, text string) string {
 }
 
 func TestLoad(t *testing.T) {
-	c, err := Load(write(t, "ui:\n  theme: nord\n  columns: []\n  day_headings: false\n  mouse: false\n  vim: true\n"))
+	c, err := Load(write(t, "ui:\n  theme: nord\n  columns: []\n  day_headings: false\n  mouse: false\n  vim:\n    enabled: true\n    start: normal\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.UI.Theme != "nord" || c.UI.Columns == nil || len(*c.UI.Columns) != 0 || c.UI.DayHeadings == nil || *c.UI.DayHeadings || c.UI.CursorRow != nil || c.UI.Mouse == nil || *c.UI.Mouse || c.UI.Vim == nil || !*c.UI.Vim {
+	if c.UI.Theme != "nord" || c.UI.Columns == nil || len(*c.UI.Columns) != 0 || c.UI.DayHeadings == nil || *c.UI.DayHeadings || c.UI.CursorRow != nil || c.UI.Mouse == nil || *c.UI.Mouse || c.UI.Vim.Enabled == nil || !*c.UI.Vim.Enabled || c.UI.Vim.Start != "normal" {
 		t.Errorf("%+v", c.UI)
 	}
 	// Not there: the defaults

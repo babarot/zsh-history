@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -18,8 +19,8 @@ func loadLook() (search.Look, error) {
 
 // ui is what the config's ui gives the search.
 type ui struct {
-	look       search.Look
-	mouse, vim bool
+	look               search.Look
+	mouse, vim, normal bool
 }
 
 // loadUI is the config's ui, with the defaults where it is wrong.
@@ -34,9 +35,10 @@ func loadUI() (ui, error) {
 		return u, err
 	}
 	u.mouse = c.UI.Mouse == nil || *c.UI.Mouse
-	u.vim = c.UI.Vim != nil && *c.UI.Vim
+	var vimErr error
+	u.vim, u.normal, vimErr = search.VimFrom(c.UI.Vim)
 	u.look, err = search.LookFrom(c.UI)
-	if err != nil {
+	if err = errors.Join(err, vimErr); err != nil {
 		return u, &configError{path: path, err: err}
 	}
 	return u, nil
