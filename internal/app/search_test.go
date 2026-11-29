@@ -51,8 +51,8 @@ func TestSearchScopes(t *testing.T) {
 	t.Setenv(EnvRepo, "github.com/x/r")
 	for _, tt := range []struct{ keys, want string }{
 		{"\r", "make"},
-		{"\t\r", "pwd"},
-		{"\t\t\r", "ls"},
+		{"\x12\r", "pwd"},
+		{"\x12\x12\r", "ls"},
 	} {
 		in := "1 " + hex.EncodeToString([]byte(tt.keys)) + "\n"
 		var out, errOut bytes.Buffer
@@ -69,7 +69,7 @@ func TestSearchScopes(t *testing.T) {
 // of the next list.
 func TestSearchHide(t *testing.T) {
 	setup(t, testHistfile, recs())
-	in := "1 " + hex.EncodeToString([]byte("\x04")) + "\n"
+	in := "1 " + hex.EncodeToString([]byte("\x18")) + "\n"
 	var out, errOut bytes.Buffer
 	if code := Run([]string{"search", "--zle"}, strings.NewReader(in), &out, &errOut); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut.String())
