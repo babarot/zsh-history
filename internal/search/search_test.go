@@ -559,7 +559,7 @@ func TestKeysGivenUp(t *testing.T) {
 // the three, the one on the selected row's background.
 func scopeOf(f frame) string {
 	title := f.rows[0]
-	if _, name, ok := strings.Cut(title, "scope: "); ok {
+	if _, name, ok := strings.Cut(title, "scope: "); ok && !strings.Contains(name, "│") {
 		return name
 	}
 	start := len([]rune(f.query)) + 1
@@ -586,7 +586,7 @@ func TestScopeFlash(t *testing.T) {
 	var b strings.Builder
 	_ = m.WriteFrame(&b, 1)
 	f := parse(t, b.String())[0]
-	if !strings.HasSuffix(f.rows[0], " global │ dir │ repo ") || scopeOf(f) != "dir" || f.tick != "2001" {
+	if !strings.HasSuffix(f.rows[0], "scope:  global │ dir │ repo ") || scopeOf(f) != "dir" || f.tick != "2001" {
 		t.Fatalf("after ctrl+r: title %q tick %q", f.rows[0], f.tick)
 	}
 	// Two seconds on, the tick the frame asked for brings the name back
@@ -622,7 +622,12 @@ func TestScopeFlashNarrow(t *testing.T) {
 	m.SetPlace(history.Where{Dir: "/x", Repo: "github.com/someone/a-long-repository-name"})
 	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	title := plain(m.layout()[0])
-	if !strings.HasSuffix(title, " global │ dir │ repo ") || strings.Contains(title, "someone") {
+	if !strings.HasSuffix(title, "scope:  global │ dir │ repo ") || strings.Contains(title, "someone") {
 		t.Errorf("%q", title)
+	}
+	// Narrower still, the label goes too, the three staying
+	m.width = 40
+	if title := plain(m.layout()[0]); !strings.HasSuffix(title, " global │ dir │ repo ") || strings.Contains(title, "scope:") {
+		t.Errorf("narrower: %q", title)
 	}
 }
