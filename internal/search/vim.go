@@ -80,7 +80,9 @@ func keyName(k tea.KeyPressMsg) string {
 // vimKey handles a key in vim mode.
 func (m *Model) vimKey(k tea.KeyPressMsg) {
 	v := &m.vs
-	if v.inserting && !v.replaying {
+	// In insert only the keys that edit the query are made again by .:
+	// not the scope, hiding, or moving in the list
+	if v.inserting && !v.replaying && editsQuery(keyName(k)) {
 		v.cmd = append(v.cmd, k)
 	}
 	switch v.mode {
@@ -102,6 +104,70 @@ func (m *Model) vimKey(k tea.KeyPressMsg) {
 		}
 		m.visualKey(k)
 	}
+}
+
+// editsQuery reports whether a key of insert edits the query rather than
+// acting on the list or ending the search.
+func editsQuery(name string) bool {
+	switch name {
+	case "ctrl+r", "ctrl+x", "up", "down", "ctrl+p", "ctrl+n", "pgup", "pgdown", "enter", "ctrl+c":
+		return false
+	}
+	return true
+}
+
+// pasteStart starts a paste that comes as keys: outside insert it is a
+// change of its own, which u takes back, and what waited for a key is
+// dropped.
+func (m *Model) pasteStart() {
+	v := &m.vs
+	if v.mode == modeInsert {
+		return
+	}
+	v.count, v.op, v.pending = 0, 0, ""
+	if v.mode != modeNormal {
+		v.mode = modeNormal
+	}
+	m.save()
+}
+
+// pastedKey puts a key of a paste into the query. In insert it is part of
+// the change: a newline or tab as the space it becomes, so that . does not
+// take it for Enter.
+func (m *Model) pastedKey(k tea.KeyPressMsg) {
+	v := &m.vs
+	if v.mode == modeInsert && v.inserting && !v.replaying {
+		switch k.String() {
+		case "enter", "ctrl+j", "tab":
+			v.cmd = append(v.cmd, tea.KeyPressMsg{Code: ' ', Text: " "})
+		default:
+			if k.Text != "" {
+				v.cmd = append(v.cmd, tea.KeyPressMsg{Text: k.Text})
+			}
+		}
+	}
+	m.key(k)
+}
+
+// paste puts pasted text into the query in vim mode. In insert it is part
+// of the change, as if typed; elsewhere it is a change of its own, which u
+// takes back, and what was waiting for a key is dropped.
+func (m *Model) paste(text string) {
+	v := &m.vs
+	if v.mode == modeInsert {
+		if v.inserting && !v.replaying {
+			v.cmd = append(v.cmd, tea.KeyPressMsg{Text: text})
+		}
+		m.insert(text)
+		return
+	}
+	v.count, v.op, v.pending = 0, 0, ""
+	m.save()
+	m.insert(text)
+	if v.mode != modeNormal {
+		v.mode = modeNormal
+	}
+	m.clampNormal()
 }
 
 // toNormal leaves insert or visual for normal. The cursor goes back onto
@@ -260,6 +326,12 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 		v.anchor = m.pos
 	case "x", "X", "s", "D", "C":
 		if len(m.query) == 0 {
+			// On nothing, s and C still go to insert, as in vim
+			if name == "s" || name == "C" {
+				m.save()
+				m.toInsert(0)
+				return
+			}
 			m.idle()
 			return
 		}
@@ -279,9 +351,9 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 			return
 		}
 		m.save()
-		at := m.pos
+		at := min(m.pos, len(m.query))
 		if name == "p" && len(m.query) > 0 {
-			at++
+			at = min(at+1, len(m.query))
 		}
 		text := slices.Repeat(v.reg, n)
 		m.query = slices.Insert(m.query, at, text...)

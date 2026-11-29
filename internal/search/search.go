@@ -189,15 +189,28 @@ func (m *Model) Update(msg tea.Msg) {
 	switch msg := msg.(type) {
 	case tea.PasteStartMsg:
 		m.pasting = true
+		if m.vs.on {
+			m.pasteStart()
+		}
 	case tea.PasteEndMsg:
 		m.pasting = false
+		if m.vs.on && m.vs.mode != modeInsert {
+			m.clampNormal()
+		}
 	case tea.PasteMsg:
-		m.insert(msg.Content)
+		if m.vs.on {
+			m.paste(msg.Content)
+		} else {
+			m.insert(msg.Content)
+		}
 	case tea.KeyPressMsg:
 		// What is pasted goes into the query in any mode
-		if m.vs.on && !m.pasting {
+		switch {
+		case m.vs.on && m.pasting:
+			m.pastedKey(msg)
+		case m.vs.on:
 			m.vimKey(msg)
-		} else {
+		default:
 			m.key(msg)
 		}
 	case SizeMsg:

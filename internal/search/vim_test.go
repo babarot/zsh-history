@@ -71,6 +71,12 @@ func TestVimEditing(t *testing.T) {
 		{". after a visual change", "abc def", "\x1b0vllcX\x1bw.", "X X", "2"},
 		{". after a visual delete", "abcdef", "\x1b0vld.", "ef", "0"},
 		{"u takes back the first insert", "", "abc\x1bu", "", "0"},
+		{"p after a paste on nothing", "a", "\x1bdd\x1b[200~xyz\x1b[201~p", "xyza", "3"},
+		{"u takes back a paste in normal", "ab", "\x1b0\x1b[200~xy\x1b[201~u", "ab", "0"},
+		{"a paste drops a waiting operator", "ab cd", "\x1b0d\x1b[200~x\x1b[201~l", "xab cd", "2"},
+		{". makes a pasted insert again", "aa bb", "\x1b0cw\x1b[200~xyz\x1b[201~\x1bw.", "xyz xyz", "6"},
+		{"s on nothing", "", "\x1bsab\x1b", "ab", "1"},
+		{"C on nothing", "", "\x1bCab\x1b", "ab", "1"},
 		{". makes the first insert again", "", "ab\x1b.", "aabb", "2"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -181,5 +187,15 @@ func TestTextObjects(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("%q at %d %v %c: %q, want %q", tt.q, tt.p, tt.around, tt.obj, got, tt.want)
 		}
+	}
+}
+
+func TestVimRepeatSkipsListKeys(t *testing.T) {
+	// The scope changed and the list moved in an insert are not made
+	// again by .: only the change to the query is
+	f := vimRun(t, "aa bb cc", splitKeys("\x1b0cwx\x12\x1b[A\x1bw.")...)
+	last := f[len(f)-1]
+	if last.query != "x x cc" || !strings.HasSuffix(last.rows[0], "scope: dir") {
+		t.Errorf("query %q, title %q", last.query, last.rows[0])
 	}
 }
