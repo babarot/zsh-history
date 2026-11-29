@@ -57,9 +57,15 @@ type snapshot struct {
 	pos   int
 }
 
-// SetVim turns vim mode on or off. It starts in insert.
+// SetVim turns vim mode on or off. It starts in insert, which is a change
+// as one made with i: u takes it back, and . makes it again.
 func (m *Model) SetVim(on bool) {
 	m.vs = vimState{on: on}
+	if on {
+		m.save()
+		m.vs.inserting = true
+		m.vs.cmd = []tea.KeyPressMsg{{Code: 'i', Text: "i"}}
+	}
 }
 
 // keyName is a key as vim mode names it: the character it types, else its
@@ -90,6 +96,10 @@ func (m *Model) vimKey(k tea.KeyPressMsg) {
 		}
 		m.normalKey(k)
 	default:
+		// A change made in visual is made again by its keys from the v
+		if !v.inserting && !v.replaying {
+			v.cmd = append(v.cmd, k)
+		}
 		m.visualKey(k)
 	}
 }
@@ -133,9 +143,10 @@ func (m *Model) changed() {
 	m.filter()
 }
 
-// idle ends a command that changed nothing.
+// idle ends a command that changed nothing. In visual the keys stay: a
+// change made from there is made again by them, from the v.
 func (m *Model) idle() {
-	if !m.vs.inserting {
+	if !m.vs.inserting && m.vs.mode == modeNormal {
 		m.vs.cmd = nil
 	}
 }
@@ -241,12 +252,12 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 		m.save()
 		m.toInsert(len(m.query))
 	case "v", "V":
+		// The keys stay, so that a change made in visual starts from the v
 		v.mode = modeVisual
 		if name == "V" {
 			v.mode = modeVisualLine
 		}
 		v.anchor = m.pos
-		m.idle()
 	case "x", "X", "s", "D", "C":
 		if len(m.query) == 0 {
 			m.idle()
@@ -402,11 +413,19 @@ func (m *Model) operatorKey(name string) {
 func (m *Model) motionDone(name string) {
 	v := &m.vs
 	n := v.take()
-	// cw on a word changes to its end, as ce, in vim
-	if v.op == 'c' && (name == "w" || name == "W") && m.pos < len(m.query) && !unicode.IsSpace(m.query[m.pos]) {
-		name = map[string]string{"w": "e", "W": "E"}[name]
-	}
 	to, inclusive, ok := m.motion(name, n)
+	// cw on a word changes to the end of it, then of the words after for
+	// a count, as vim does: at its last character, only that one
+	if big := name == "W"; v.op == 'c' && (name == "w" || big) && m.pos < len(m.query) && !unicode.IsSpace(m.query[m.pos]) {
+		to = m.pos
+		for to+1 < len(m.query) && class(m.query[to+1], big) == class(m.query[to], big) {
+			to++
+		}
+		for range n - 1 {
+			to = wordEndAfter(m.query, to, big)
+		}
+		inclusive, ok = true, true
+	}
 	if !ok {
 		v.op = 0
 		m.idle()
@@ -529,6 +548,7 @@ func (m *Model) visualKey(k tea.KeyPressMsg) {
 	switch name {
 	case "esc":
 		m.toNormal()
+		m.idle()
 	case "v", "V":
 		mode := modeVisual
 		if name == "V" {
@@ -536,6 +556,7 @@ func (m *Model) visualKey(k tea.KeyPressMsg) {
 		}
 		if v.mode == mode {
 			m.toNormal()
+			m.idle()
 		} else {
 			v.mode = mode
 		}
@@ -570,7 +591,7 @@ func (m *Model) visualKey(k tea.KeyPressMsg) {
 		v.mode = modeNormal
 		m.pos = s
 		m.clampNormal()
-		m.filter()
+		m.changed()
 	case "i", "a", "f", "t", "F", "T":
 		v.pending = name
 	default:

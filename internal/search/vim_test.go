@@ -65,6 +65,13 @@ func TestVimEditing(t *testing.T) {
 		{"v ~", "git log", "\x1b0vll~", "GIT log", "0"},
 		{"esc cancels an operator", "git log", "\x1b0d\x1bx", "it log", "0"},
 		{"pasted text goes in", "git", "\x1b0\x1b[200~xy\x1b[201~", "xygit", "2"},
+		{"cw at the end of a word", "git log", "\x1b0ecwX\x1b", "giX log", "2"},
+		{"cw on a one-letter word", "a b c", "\x1b0cwX\x1b", "X b c", "0"},
+		{"c2w", "git log --oneline", "\x1b0c2wX\x1b", "X --oneline", "0"},
+		{". after a visual change", "abc def", "\x1b0vllcX\x1bw.", "X X", "2"},
+		{". after a visual delete", "abcdef", "\x1b0vld.", "ef", "0"},
+		{"u takes back the first insert", "", "abc\x1bu", "", "0"},
+		{". makes the first insert again", "", "ab\x1b.", "aabb", "2"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := vimRun(t, tt.start, splitKeys(tt.keys)...)
