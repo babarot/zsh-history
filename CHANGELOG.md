@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.3.0](https://github.com/babarot/zsh-history/compare/v0.2.0...v0.3.0) - 2026-11-29
+### New Features
+- Name vim mode's keys by the mode they act in by @babarot in https://github.com/babarot/zsh-history/pull/42
+### Refactorings
+- Wait for the writer to end in the test of a quiet HISTFILE by @babarot in https://github.com/babarot/zsh-history/pull/43
+- Fix two widget tests that fail on slow runners by @babarot in https://github.com/babarot/zsh-history/pull/44
+
 ## [v0.2.0](https://github.com/babarot/zsh-history/compare/v0.1.0...v0.2.0) - 2026-11-29
 ### New Features
 - Show vim mode's mode from the start by @babarot in https://github.com/babarot/zsh-history/pull/39
