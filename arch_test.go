@@ -34,6 +34,7 @@ var layers = []layer{
 	{"internal/search", 2, []string{"internal/config", "internal/history", "internal/records"}, []string{"charm.land/bubbletea/v2", "github.com/charmbracelet/ultraviolet", "github.com/charmbracelet/x/ansi", "golang.org/x/text"}, "The search the zsh widget shows: its state, and the frames that tell ZLE what to show"},
 	{"internal/app", 3, []string{"internal/config", "internal/hash", "internal/histfile", "internal/history", "internal/records", "internal/search", "internal/version", "internal/zsh"}, []string{"github.com/spf13/cobra"}, "Putting it together: commands and flags, and what each command runs with"},
 	{"cmd/zhist", 4, []string{"internal/app"}, nil, "The zhist command: calls app.Run"},
+	{"demo/recording", 4, []string{"internal/hash", "internal/records"}, nil, "The home the README's recording runs in: made-up repositories, history and records"},
 }
 
 // layer is a package's place: its layer, the packages of this module
@@ -49,13 +50,14 @@ type layer struct {
 
 // reach are the packages of the standard library that reach outside the
 // process, which only the packages listed may use: syscall for the locks on
-// the records and on $HISTFILE. zhist reads the history of the shell, so nothing in it talks
+// the records and on $HISTFILE, os/exec for the recording's home, which runs
+// git and ships with nothing. zhist reads the history of the shell, so nothing in it talks
 // to the network: an entry for a network package is to be added on purpose,
 // not in passing.
 var reach = map[string][]string{
 	"net":      nil,
 	"net/http": nil,
-	"os/exec":  nil,
+	"os/exec":  {"demo/recording"},
 	"syscall":  {"internal/histfile", "internal/records"},
 }
 
