@@ -89,14 +89,14 @@ func (m *Model) mouseEvent(msg tea.Msg) {
 	switch msg := msg.(type) {
 	case tea.MouseReleaseMsg:
 		if pressed >= 0 && pressed == m.sel {
-			m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+			m.do(actAccept)
 		}
 	case tea.MouseWheelMsg:
 		switch msg.Button {
 		case tea.MouseWheelUp:
-			m.key(tea.KeyPressMsg{Code: tea.KeyUp})
+			m.do(actUp)
 		case tea.MouseWheelDown:
-			m.key(tea.KeyPressMsg{Code: tea.KeyDown})
+			m.do(actDown)
 		}
 	case tea.MouseClickMsg:
 		if msg.Button != tea.MouseLeft || !m.anchor.known {
@@ -113,9 +113,9 @@ func (m *Model) mouseEvent(msg tea.Msg) {
 			}
 			switch it := items[r-1]; {
 			case it.more < 0:
-				m.key(tea.KeyPressMsg{Code: tea.KeyPgUp})
+				m.do(actPageUp)
 			case it.more > 0:
-				m.key(tea.KeyPressMsg{Code: tea.KeyPgDown})
+				m.do(actPageDown)
 			case it.heading != "":
 			case it.index == m.sel:
 				m.pressed = it.index

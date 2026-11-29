@@ -33,12 +33,16 @@ type UI struct {
 	Scopes      string    `yaml:"scopes"`
 	Mouse       *bool     `yaml:"mouse"`
 	Vim         Vim       `yaml:"vim"`
+	// Keys are the keys of the default mode and vim's insert, by action
+	Keys map[string][]string `yaml:"keys"`
 }
 
 // Vim is vim mode: whether it is on, and the mode the search opens in.
 type Vim struct {
 	Enabled *bool  `yaml:"enabled"`
 	Start   string `yaml:"start"`
+	// Keys are the keys of vim mode, by action
+	Keys map[string][]string `yaml:"keys"`
 }
 
 // Path is where the config file is: $ZHIST_CONFIG, or config.yaml under

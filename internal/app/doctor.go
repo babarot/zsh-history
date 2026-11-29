@@ -144,7 +144,42 @@ func doctor() []check {
 		fix:  "the search colors with 24-bit colors; without them they come out wrong",
 	})
 	checks = append(checks, configCheck())
+	if c := flowControlCheck(); c != nil {
+		checks = append(checks, *c)
+	}
 	return checks
+}
+
+// flowControlCheck warns of ctrl+s or ctrl+q given to a key in the config:
+// the terminal's flow control often takes them before they reach zhist.
+func flowControlCheck() *check {
+	path, err := config.Path()
+	if err != nil {
+		return nil
+	}
+	c, err := config.Load(path)
+	if err != nil {
+		return nil
+	}
+	var taken []string
+	for section, keys := range map[string]map[string][]string{"ui.keys": c.UI.Keys, "ui.vim.keys": c.UI.Vim.Keys} {
+		for action, ks := range keys {
+			for _, k := range ks {
+				if k == "ctrl+s" || k == "ctrl+q" {
+					taken = append(taken, section+"."+action+": "+k)
+				}
+			}
+		}
+	}
+	if len(taken) == 0 {
+		return nil
+	}
+	slices.Sort(taken)
+	return &check{
+		what: "the config's keys reach zhist",
+		warn: true,
+		fix:  strings.Join(taken, ", ") + ": the terminal's flow control (stty ixon) often takes ctrl+s and ctrl+q; stty -ixon frees them",
+	}
 }
 
 // configCheck checks the config file, which is fine when it is not there.

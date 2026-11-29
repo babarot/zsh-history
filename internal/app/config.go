@@ -21,11 +21,12 @@ func loadLook() (search.Look, error) {
 type ui struct {
 	look               search.Look
 	mouse, vim, normal bool
+	keys               search.Keymap
 }
 
 // loadUI is the config's ui, with the defaults where it is wrong.
 func loadUI() (ui, error) {
-	u := ui{look: search.DefaultLook, mouse: true}
+	u := ui{look: search.DefaultLook, mouse: true, keys: search.DefaultKeys()}
 	path, err := config.Path()
 	if err != nil {
 		return u, err
@@ -35,10 +36,11 @@ func loadUI() (ui, error) {
 		return u, err
 	}
 	u.mouse = c.UI.Mouse == nil || *c.UI.Mouse
-	var vimErr error
+	var vimErr, keysErr error
 	u.vim, u.normal, vimErr = search.VimFrom(c.UI.Vim)
+	u.keys, keysErr = search.KeysFrom(c.UI.Keys, c.UI.Vim.Keys)
 	u.look, err = search.LookFrom(c.UI)
-	if err = errors.Join(err, vimErr); err != nil {
+	if err = errors.Join(err, vimErr, keysErr); err != nil {
 		return u, &configError{path: path, err: err}
 	}
 	return u, nil

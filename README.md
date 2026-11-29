@@ -83,6 +83,48 @@ ui:
     start: insert        # the mode the search opens in: insert or normal
 ```
 
+`ui.keys` and `ui.vim.keys` change the keys of actions. A list replaces the keys of its action, `[]` leaves it on no key, and a key you write is taken from any action you did not write that had it by default:
+
+```yaml
+ui:
+  keys:                  # the default mode, and vim's insert
+    accept: [enter]
+    cancel: [esc, ctrl+c]
+    up: [up, ctrl+p]
+    down: [down, ctrl+n]
+    page_up: [pgup]
+    page_down: [pgdown]
+    scope: [ctrl+r]
+    hide: [ctrl+x]
+    left: [left, ctrl+b]
+    right: [right, ctrl+f]
+    word_left: [alt+b]
+    word_right: [alt+f]
+    line_start: [home, ctrl+a]
+    line_end: [end, ctrl+e]
+    delete_back: [backspace]
+    delete: [delete]
+    delete_word_back: [ctrl+w]
+    delete_word: [alt+d]
+    delete_to_start: [ctrl+u]
+    delete_to_end: [ctrl+k]
+  vim:
+    keys:
+      normal: [esc]      # leave insert and visual for normal
+      accept: [enter]    # the rest act in normal and visual
+      cancel: [esc, ctrl+c]
+      up: [k, up]
+      down: [j, down]
+      page_up: [ctrl+b, pgup]
+      page_down: [ctrl+f, pgdown]
+      top: [gg]
+      bottom: [G]
+      scope: [ctrl+r]
+      hide: [ctrl+x]
+```
+
+Keys are named as `enter`, `esc`, `tab`, `space`, `up`, `pgup`, `f1`, `ctrl+r`, `alt+b`, or a character. A key that types text cannot be given to an action of the default mode or insert, nor one of vim's grammar (its motions, operators and edits, which keep their keys) to an action of normal. When the keys in the file have an error, all keys are the defaults, but hide is on no key.
+
 A key or value zhist does not know is an error: the search still opens, with the default where the file is wrong, and says what is wrong in its title. `zhist doctor` checks the file.
 
 ## Commands

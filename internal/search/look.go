@@ -404,15 +404,27 @@ func (m *Model) daysIn(items []item) (n int) {
 // more is the row that says how many candidates are above (up) or below the
 // list, and over how many days below.
 func (m *Model) more(up bool, count, days int) []seg {
-	arrow, key := "↓", "pgdn"
+	arrow, a := "↓", actPageDown
 	if up {
-		arrow, key = "↑", "pgup"
+		arrow, a = "↑", actPageUp
 	}
 	row := []seg{{"   ", style{}}, {arrow, fg(m.th().Arrow)}, {fmt.Sprintf(" %d more", count), fg(m.th().Desc)}}
 	if days > 1 {
 		row = append(row, seg{fmt.Sprintf(" over %d days", days), fg(m.th().Desc)})
 	}
-	return append(row, seg{"  " + key, fg(m.th().HelpKey)})
+	// The key that pages there, in the mode the search is in; none when no
+	// key is on it
+	first := m.keys().first
+	if m.vs.on && m.vs.mode != modeInsert {
+		first = m.keys().vimFirst
+	}
+	if key, ok := first[a]; ok {
+		if key == "pgdown" {
+			key = "pgdn"
+		}
+		row = append(row, seg{"  " + helpName(key), fg(m.th().HelpKey)})
+	}
+	return row
 }
 
 // makeItems makes the rows of the list, the headings among them, once for
@@ -623,26 +635,73 @@ func (m *Model) modeName() string {
 
 // helpKeysFor is the keys the help shows, most needed first, for the mode.
 func (m *Model) helpKeysFor() [][2]string {
-	hide := m.hide != nil
+	km := m.keys()
 	var keys [][2]string
+	// add puts an action's first key in the help, when it has one
+	add := func(first map[action]string, a action, what string) {
+		if k, ok := first[a]; ok {
+			keys = append(keys, [2]string{helpName(k), what})
+		}
+	}
+	// pair puts up and down as one entry: ↑/↓, or down first, as vim
+	// writes j/k
+	pair := func(first map[action]string, downFirst bool) {
+		up, okUp := first[actUp]
+		down, okDown := first[actDown]
+		switch {
+		case okUp && okDown && downFirst:
+			keys = append(keys, [2]string{helpName(down) + "/" + helpName(up), "select"})
+		case okUp && okDown:
+			keys = append(keys, [2]string{helpName(up) + "/" + helpName(down), "select"})
+		case okUp:
+			keys = append(keys, [2]string{helpName(up), "up"})
+		case okDown:
+			keys = append(keys, [2]string{helpName(down), "down"})
+		}
+	}
+	hide := func(first map[action]string) {
+		if m.hide != nil {
+			add(first, actHide, "hide")
+		}
+	}
 	switch {
 	case m.vs.on && m.vs.mode == modeNormal:
-		keys = [][2]string{{"j/k", "select"}, {"enter", "accept"}, {"i", "insert"}, {"^r", "scope"}}
-		if hide {
-			keys = append(keys, [2]string{"^x", "hide"})
-		}
-		return append(keys, [2]string{"esc", "cancel"})
+		pair(km.vimFirst, true)
+		add(km.vimFirst, actAccept, "accept")
+		keys = append(keys, [2]string{"i", "insert"})
+		add(km.vimFirst, actScope, "scope")
+		hide(km.vimFirst)
+		add(km.vimFirst, actCancel, "cancel")
+		return keys
 	case m.vs.on && m.vs.mode != modeInsert:
-		return [][2]string{{"d", "delete"}, {"c", "change"}, {"y", "yank"}, {"esc", "normal"}}
+		keys = [][2]string{{"d", "delete"}, {"c", "change"}, {"y", "yank"}}
+		add(km.vimFirst, actNormal, "normal")
+		return keys
 	}
-	keys = [][2]string{{"↑/↓", "select"}, {"enter", "accept"}, {"^r", "scope"}}
-	if hide {
-		keys = append(keys, [2]string{"^x", "hide"})
-	}
+	pair(km.first, false)
+	add(km.first, actAccept, "accept")
+	add(km.first, actScope, "scope")
+	hide(km.first)
 	if m.vs.on {
-		return append(keys, [2]string{"esc", "normal"})
+		add(km.vimFirst, actNormal, "normal")
+		return keys
 	}
-	return append(keys, [2]string{"esc", "cancel"})
+	add(km.first, actCancel, "cancel")
+	return keys
+}
+
+// helpName is a key as the help writes it: ^x for ctrl+x, arrows for up
+// and down.
+func helpName(k string) string {
+	switch {
+	case k == "up":
+		return "↑"
+	case k == "down":
+		return "↓"
+	case strings.HasPrefix(k, "ctrl+"):
+		return "^" + strings.TrimPrefix(k, "ctrl+")
+	}
+	return k
 }
 
 func (m *Model) helpKeys(keys [][2]string) []seg {
