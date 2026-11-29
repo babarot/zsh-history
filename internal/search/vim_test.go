@@ -237,3 +237,23 @@ func TestVimCounts(t *testing.T) {
 		t.Errorf("query %q", last.query)
 	}
 }
+
+func TestVimVisualDigitsAreKeys(t *testing.T) {
+	// A 0 that moves and a digit f finds stay in the record when a list
+	// key is left out
+	f := vimRun(t, "aa bb cc", splitKeys("\x1b$v0\x12du$.")...)
+	if last := f[len(f)-1]; last.query != "" {
+		t.Errorf("0: query %q", last.query)
+	}
+	f = vimRun(t, "a3 bb cc dd", splitKeys("\x1b0vf3\x12cxyz\x1bu0.")...)
+	if last := f[len(f)-1]; last.query != "xyz bb cc dd" {
+		t.Errorf("f3: query %q", last.query)
+	}
+}
+
+func TestVimHugeCountsStaySmall(t *testing.T) {
+	f := vimRun(t, "abcde", splitKeys("\x1byy9999p")...)
+	if q := f[len(f)-1].query; len(q) > maxQuery {
+		t.Errorf("p made %d runes", len(q))
+	}
+}

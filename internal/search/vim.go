@@ -54,13 +54,23 @@ type vimState struct {
 	// text object that is not there; . stops making the change there, so
 	// that the text it typed does not run as commands
 	failed bool
+	// countKeys are the digits of a count typed in visual, waiting to be
+	// recorded with the key that takes the count
+	countKeys []tea.KeyPressMsg
 }
 
 // maxCount is the largest count: one so large that a motion would take
 // long to go through it is no use on one line.
 const maxCount = 9999
 
-func isDigit(name string) bool { return len(name) == 1 && name[0] >= '0' && name[0] <= '9' }
+// isCountDigit reports whether a key is a digit of a count: 1 to 9, or 0
+// after a count began; a 0 alone moves to the start.
+func isCountDigit(name string, count int) bool {
+	return len(name) == 1 && (name[0] >= '1' && name[0] <= '9' || name[0] == '0' && count > 0)
+}
+
+// maxQuery is how long p makes the query at most.
+const maxQuery = 10000
 
 // textKeys are the keys that type text, one a character, as . makes a
 // paste again: never a key's name, such as enter. What insert would make
@@ -124,15 +134,19 @@ func (m *Model) vimKey(k tea.KeyPressMsg) {
 	default:
 		// A change made in visual is made again by its keys from the v:
 		// not those that act on the list, j and k among them there
-		// (a j or k a key waits for, as after f, is its argument). A key
-		// left out takes its count with it, which would add to the next
+		// (a j or k a key waits for, as after f, is its argument). The
+		// digits of a count wait for the key that takes it, and go with
+		// it: recorded with it, or left out with it, so that they never
+		// join the next count. A 0 that moves, or a digit f finds, is a key
 		if name := keyName(k); !v.inserting && !v.replaying {
-			if editsQuery(name) && (v.pending != "" || name != "j" && name != "k") {
-				v.cmd = append(v.cmd, k)
-			} else {
-				for len(v.cmd) > 0 && isDigit(keyName(v.cmd[len(v.cmd)-1])) {
-					v.cmd = v.cmd[:len(v.cmd)-1]
-				}
+			switch {
+			case v.pending == "" && isCountDigit(name, v.count):
+				v.countKeys = append(v.countKeys, k)
+			case editsQuery(name) && (v.pending != "" || name != "j" && name != "k"):
+				v.cmd = append(append(v.cmd, v.countKeys...), k)
+				v.countKeys = nil
+			default:
+				v.countKeys = nil
 			}
 		}
 		m.visualKey(k)
@@ -270,7 +284,7 @@ func (v *vimState) take() int {
 		n *= max(1, v.opCount)
 	}
 	v.count = 0
-	return n
+	return min(n, maxCount)
 }
 
 func (m *Model) normalKey(k tea.KeyPressMsg) {
@@ -392,7 +406,7 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 		if name == "p" && len(m.query) > 0 {
 			at = min(at+1, len(m.query))
 		}
-		text := slices.Repeat(v.reg, n)
+		text := slices.Repeat(v.reg, max(1, min(n, (maxQuery-len(m.query))/len(v.reg))))
 		m.query = slices.Insert(m.query, at, text...)
 		m.pos = at + len(text) - 1
 		m.changed()
@@ -441,6 +455,10 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 				}
 				break
 			}
+		}
+		// A change ends in normal, or in insert for one that types on
+		if v.mode == modeVisual || v.mode == modeVisualLine {
+			m.toNormal()
 		}
 		v.replaying = false
 	default:
