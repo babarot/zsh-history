@@ -55,6 +55,8 @@ zhist needs a terminal with 24-bit color, and zsh saving each command as it runs
 | `dir` | those run in this directory, the last one first |
 | `repo` | those run anywhere in this repository, its clones and worktrees included, the last one first |
 
+The search shows each scope as of this shell's last prompt, as zsh's own history is with `share_history`: what other shells ran since comes once this shell has run a command line, even an empty one. So in a terminal split into panes, the last command run in this pane comes first, not one just run in another.
+
 In `dir` and `repo`, the commands zhist has no record of, such as those from before it was set up, come after, dimmed. A repository is named by its `origin`, as `github.com/owner/name`, so that its clones and worktrees are one; one without `origin` is named by its path.
 
 ![In a worktree: ^R shows the scopes and goes from global to dir, this worktree, and to repo, the whole repository](docs/scopes.gif)

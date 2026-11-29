@@ -206,7 +206,7 @@ _zhist_search() {
   # The pipes' fds are closed for zhist, which would otherwise be a writer
   # of its own input and never see it end
   ZHIST_HISTFILE=$HISTFILE ZHIST_REPO=$_zhist_repo \
-    command zhist search --zle --query "$BUFFER" --columns "$COLUMNS" --lines "$LINES" \
+    command zhist search --zle --query "$BUFFER" --columns "$COLUMNS" --lines "$LINES" --until "$_zhist_until" \
     <$dir/in >$dir/out 2>$dir/err {in}>&- {out}>&- &!
   pid=$!
   _zhist_apply 0 $out
@@ -347,3 +347,21 @@ _zhist_search() {
   return 0
 }
 zle -N zhist-search _zhist_search
+
+# _zhist_until is when this shell last took in $HISTFILE. The search shows
+# the history as of then, as $history has it, so that what other shells ran
+# since does not come first until this shell runs a command. With
+# share_history zsh takes in what other shells saved each time a command
+# line, empty or not, is done with: after the command, before the prompt.
+# HISTCMD moves on when it took in or saved a line. The shell's own last
+# command started before this time, so it stays. What another shell started
+# in the same second, or started before and saved after the command ended,
+# still shows. 0, before the first prompt, leaves out nothing.
+typeset -gi _zhist_until=0 _zhist_until_histcmd=-1
+_zhist_note_until() {
+  (( HISTCMD == _zhist_until_histcmd )) && return 0
+  _zhist_until_histcmd=$HISTCMD
+  _zhist_until=$EPOCHSECONDS
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd _zhist_note_until

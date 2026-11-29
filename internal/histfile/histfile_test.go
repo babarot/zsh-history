@@ -365,3 +365,33 @@ func TestParseTimed(t *testing.T) {
 		t.Errorf("Parse %q", texts)
 	}
 }
+
+func TestReadTimedUntil(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hist")
+	data := ": 100:0;git status\n" +
+		": 200:0;make\n" +
+		"ls -la\n" +
+		": 300:0;git status\n" +
+		": 400:0;docker ps\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		until int64
+		want  []Command
+	}{
+		{0, []Command{{"docker ps", 400}, {"git status", 300}, {"ls -la", 0}, {"make", 200}}},
+		// Run again since: it comes with the time of its place before
+		{250, []Command{{"ls -la", 0}, {"make", 200}, {"git status", 100}}},
+		// The second itself is in
+		{300, []Command{{"git status", 300}, {"ls -la", 0}, {"make", 200}}},
+	} {
+		got, err := ReadTimedUntil(path, tt.until)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("until %d: got %+v\nwant %+v", tt.until, got, tt.want)
+		}
+	}
+}

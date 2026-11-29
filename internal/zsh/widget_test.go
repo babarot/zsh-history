@@ -41,7 +41,9 @@ func zhistBinary(t *testing.T) string {
 	return built
 }
 
-const widgetZshrc = `PATH=$BIN:$PATH
+// PATH is the system's, so that a zhist installed on the machine is never
+// the one run, nor found when the test wants none
+const widgetZshrc = `PATH=$BIN:/usr/bin:/bin:/usr/sbin:/sbin
 HISTFILE=$EXP/hist; SAVEHIST=1000; HISTSIZE=1000
 setopt extended_history share_history hist_ignore_space hist_reduce_blanks
 setopt prompt_subst
@@ -178,6 +180,29 @@ func TestWidget(t *testing.T) {
 				t.Errorf("ran %q, want %q", ran, tt.want)
 			}
 		})
+	}
+}
+
+// TestWidgetUntil checks that the search shows the history as of when the
+// shell last took in $HISTFILE: a command another shell saves later comes
+// only after this shell has run a command line, here an empty one. The
+// other shell is a job that appends to $HISTFILE a second later, as zsh
+// does, with the time it started.
+func TestWidgetUntil(t *testing.T) {
+	ran := typeKeys(t, zhistBinary(t), widgetHistory, []keys{
+		{`(sleep 1; print -r -- ": $EPOCHSECONDS:0;print other-9 >>\$EXP/ran" >>$EXP/hist) &!` + "\r", "<A 2> "},
+		{"print mine-1 >>$EXP/ran\r", "<A 3> "},
+		{"", "sleep 2.5"},
+		// Saved since the last prompt: not there yet
+		{"\x12", "6 of 6"},
+		{"\x1b", "sleep 0.3"},
+		{"\r", "<A 4> "},
+		// Taken in by the empty line: there, and the newest
+		{"\x12", "7 of 7"},
+		{"\r\r", "<A 5> "},
+	})
+	if want := "mine-1\nother-9\n"; ran != want {
+		t.Errorf("ran %q, want %q", ran, want)
 	}
 }
 
