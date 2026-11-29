@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.2.0](https://github.com/babarot/zsh-history/compare/v0.1.0...v0.2.0) - 2026-11-29
+### New Features
+- Show vim mode's mode from the start by @babarot in https://github.com/babarot/zsh-history/pull/39
+### Improvements
+- Show the history as of this shell's last prompt by @babarot in https://github.com/babarot/zsh-history/pull/41
+
 ## [v0.1.0](https://github.com/babarot/zsh-history/commits/v0.1.0) - 2026-11-29
 
 The first release of zhist, a rewrite of zsh-history. The version before it, which kept the history in SQLite, is at the tag [`legacy`](https://github.com/babarot/zsh-history/tree/legacy).
