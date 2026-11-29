@@ -458,7 +458,9 @@ func (m *Model) pendingKey(name string) {
 	v := &m.vs
 	p := v.pending
 	v.pending = ""
-	if name == "esc" || m.keys().vimAction(name) == actCancel {
+	// A key that types a character is the argument f, t or r waits for,
+	// even when it is a cancel key too
+	if name == "esc" || m.keys().vimAction(name) == actCancel && len([]rune(name)) != 1 {
 		v.op, v.count = 0, 0
 		m.idle()
 		return

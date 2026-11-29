@@ -163,3 +163,12 @@ func TestKeysMoreRow(t *testing.T) {
 		t.Errorf("unbound %q", got)
 	}
 }
+
+func TestKeysCancelCharacterIsAnArgument(t *testing.T) {
+	m := keysModel(t, nil, map[string][]string{"cancel": {"q"}}, true)
+	m.query, m.pos = []rune("aqb"), 3
+	f := run(t, m, "\x1b", "0", "d", "f", "q")
+	if last := f[len(f)-1]; last.query != "b" || last.end != "" {
+		t.Errorf("query %q end %q", last.query, last.end)
+	}
+}
