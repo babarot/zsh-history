@@ -162,14 +162,21 @@ func flowControlCheck() *check {
 		return nil
 	}
 	var taken []string
-	for section, keys := range map[string]map[string][]string{"controls.keys": c.Controls.Keys, "controls.vim.keys": c.Controls.Vim.Keys} {
-		for action, ks := range keys {
-			for _, k := range ks {
-				if k == "ctrl+s" || k == "ctrl+q" {
-					taken = append(taken, section+"."+action+": "+k)
-				}
+	flow := func(place string, keys []string) {
+		for _, k := range keys {
+			if k == "ctrl+s" || k == "ctrl+q" {
+				taken = append(taken, place+": "+k)
 			}
 		}
+	}
+	vim := c.Controls.Vim.Keys
+	for section, keys := range map[string]map[string][]string{"controls.keys": c.Controls.Keys, "controls.vim.keys.insert": vim.Insert, "controls.vim.keys.normal": vim.Normal} {
+		for action, ks := range keys {
+			flow(section+"."+action, ks)
+		}
+	}
+	if vim.ToNormal != nil {
+		flow("controls.vim.keys.to_normal", *vim.ToNormal)
 	}
 	if len(taken) == 0 {
 		return nil

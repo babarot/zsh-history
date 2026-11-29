@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -32,6 +33,19 @@ func TestLoad(t *testing.T) {
 	if i, cs := c.Controls.Vim.Indicator, c.Controls.Vim.CursorStyle; i.Style != "badge" || i.ShowInsert == nil || *i.ShowInsert || i.Place != "title" || i.Color != "fixed" || cs.Insert != "keep" || cs.Normal != "underline" {
 		t.Errorf("%+v %+v", i, cs)
 	}
+	// vim mode's keys
+	c, err = Load(write(t, "controls:\n  vim:\n    keys:\n      to_normal: [ctrl+o]\n      insert:\n        down: [ctrl+j]\n      normal:\n        top: []\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := c.Controls.Vim.Keys; k.ToNormal == nil || len(*k.ToNormal) != 1 || k.Insert["down"][0] != "ctrl+j" || k.Normal["top"] == nil || len(k.Normal["top"]) != 0 || k.Stray != nil {
+		t.Errorf("%+v", k)
+	}
+	// Those of v0.2.0, and names it does not know, are kept for the error
+	c, err = Load(write(t, "controls:\n  vim:\n    keys:\n      normal: [esc]\n      down: [j]\n      visual: {}\n"))
+	if err != nil || !slices.Equal(c.Controls.Vim.Keys.Stray, []string{"down", "normal", "visual"}) {
+		t.Errorf("%+v %v", c.Controls.Vim.Keys, err)
+	}
 	// Not there: the defaults
 	if c, err := Load(filepath.Join(t.TempDir(), "none.yaml")); err != nil || c.UI.Theme != "" {
 		t.Errorf("missing file: %+v %v", c, err)
@@ -52,6 +66,10 @@ func TestLoadErrors(t *testing.T) {
 		// A map, not a value
 		{"controls:\n  vim:\n    indicator: badge\n", "[3:"},
 		{"controls:\n  vim:\n    cursor_style: block\n", "[3:"},
+		// vim mode's keys, not as lists
+		{"controls:\n  vim:\n    keys:\n      insert:\n        down: ctrl+j\n", "controls.vim.keys.insert.down: a list of keys"},
+		{"controls:\n  vim:\n    keys:\n      insert: [ctrl+j]\n", "controls.vim.keys.insert: a map of actions"},
+		{"controls:\n  vim:\n    keys:\n      to_normal: esc\n", "controls.vim.keys.to_normal: a list of keys"},
 	} {
 		p := write(t, tt.text)
 		_, err := Load(p)

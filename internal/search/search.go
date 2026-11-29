@@ -246,11 +246,29 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		}
 		return
 	}
-	if a := m.keys().mainAction(k.String()); a != "" {
+	if a := m.typingAction(k.String()); a != "" {
 		m.do(a)
 		return
 	}
 	m.insert(k.Text)
+}
+
+// typingAction is the action of a key where the query is typed: in
+// insert when vim mode is on, else in the default mode.
+func (m *Model) typingAction(name string) action {
+	if m.vs.on {
+		return m.keys().insertAction(name)
+	}
+	return m.keys().mainAction(name)
+}
+
+// typingFirst is the first key of each action where the query is typed,
+// for the help.
+func (m *Model) typingFirst() map[action]string {
+	if m.vs.on {
+		return m.keys().insertFirst
+	}
+	return m.keys().first
 }
 
 // keys is the keymap of the search: the config's, or the defaults.

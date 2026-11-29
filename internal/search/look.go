@@ -466,9 +466,9 @@ func (m *Model) more(up bool, count, days int) []seg {
 	}
 	// The key that pages there, in the mode the search is in; none when no
 	// key is on it
-	first := m.keys().first
+	first := m.typingFirst()
 	if m.vs.on && m.vs.mode != modeInsert {
-		first = m.keys().vimFirst
+		first = m.keys().normalFirst
 	}
 	if key, ok := first[a]; ok {
 		if key == "pgdown" {
@@ -764,29 +764,35 @@ func (m *Model) helpKeysFor() [][2]string {
 			add(first, actHide, "hide")
 		}
 	}
+	toNormal := func() {
+		if k := km.toNormalFirst; k != "" {
+			keys = append(keys, [2]string{helpName(k), "normal"})
+		}
+	}
 	switch {
 	case m.vs.on && m.vs.mode == modeNormal:
-		pair(km.vimFirst, true)
-		add(km.vimFirst, actAccept, "accept")
+		pair(km.normalFirst, true)
+		add(km.normalFirst, actAccept, "accept")
 		keys = append(keys, [2]string{"i", "insert"})
-		add(km.vimFirst, actScope, "scope")
-		hide(km.vimFirst)
-		add(km.vimFirst, actCancel, "cancel")
+		add(km.normalFirst, actScope, "scope")
+		hide(km.normalFirst)
+		add(km.normalFirst, actCancel, "cancel")
 		return keys
 	case m.vs.on && m.vs.mode != modeInsert:
 		keys = [][2]string{{"d", "delete"}, {"c", "change"}, {"y", "yank"}}
-		add(km.vimFirst, actNormal, "normal")
+		toNormal()
 		return keys
 	}
-	pair(km.first, false)
-	add(km.first, actAccept, "accept")
-	add(km.first, actScope, "scope")
-	hide(km.first)
+	first := m.typingFirst()
+	pair(first, false)
+	add(first, actAccept, "accept")
+	add(first, actScope, "scope")
+	hide(first)
 	if m.vs.on {
-		add(km.vimFirst, actNormal, "normal")
+		toNormal()
 		return keys
 	}
-	add(km.first, actCancel, "cancel")
+	add(first, actCancel, "cancel")
 	return keys
 }
 

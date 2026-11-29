@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/goccy/go-yaml"
 )
@@ -49,8 +51,98 @@ type Vim struct {
 	Start       string      `yaml:"start"`
 	Indicator   Indicator   `yaml:"indicator"`
 	CursorStyle CursorStyle `yaml:"cursor_style"`
-	// Keys are the keys of vim mode, by action
-	Keys map[string][]string `yaml:"keys"`
+	// Keys are the keys of vim mode: those that go to normal, and those of
+	// each mode by action
+	Keys VimKeys `yaml:"keys"`
+}
+
+// VimKeys are the keys of vim mode. ToNormal leave insert and visual for
+// normal, nil when not written; Insert are written over controls.keys in
+// insert; Normal act in normal and visual. Stray are the names written
+// under it that are none of these, as the keys of v0.2.0, written right
+// under it: what they mean is told where the keys are made.
+type VimKeys struct {
+	ToNormal *[]string
+	Insert   map[string][]string
+	Normal   map[string][]string
+	Stray    []string
+}
+
+// UnmarshalYAML reads the keys of vim mode. A name that is none of its own
+// is kept in Stray rather than failing the file, so that the rest of the
+// config, vim mode among it, still holds.
+func (k *VimKeys) UnmarshalYAML(unmarshal func(any) error) error {
+	var raw map[string]any
+	if err := unmarshal(&raw); err != nil {
+		return err
+	}
+	*k = VimKeys{}
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
+		value := raw[name]
+		var err error
+		switch {
+		case name == "to_normal":
+			var keys []string
+			keys, err = keyList(value)
+			k.ToNormal = &keys
+		case name == "insert":
+			k.Insert, err = keyMap(value)
+		case name == "normal" && isMap(value):
+			k.Normal, err = keyMap(value)
+		default:
+			k.Stray = append(k.Stray, name)
+		}
+		if err != nil {
+			return fmt.Errorf("controls.vim.keys.%s%w", name, err)
+		}
+	}
+	return nil
+}
+
+func isMap(v any) bool {
+	_, ok := v.(map[string]any)
+	return v == nil || ok
+}
+
+// keyMap is the keys of each action, which YAML gives as a map of lists.
+func keyMap(v any) (map[string][]string, error) {
+	if v == nil {
+		return nil, nil
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, errors.New(": a map of actions to their keys")
+	}
+	keys := map[string][]string{}
+	for _, action := range slices.Sorted(maps.Keys(m)) {
+		ks, err := keyList(m[action])
+		if err != nil {
+			return nil, fmt.Errorf(".%s%w", action, err)
+		}
+		keys[action] = ks
+	}
+	return keys, nil
+}
+
+// keyList is a list of keys; nothing written is no key.
+func keyList(v any) ([]string, error) {
+	if v == nil {
+		return []string{}, nil
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return nil, errors.New(": a list of keys")
+	}
+	keys := make([]string, 0, len(list))
+	for _, e := range list {
+		switch e.(type) {
+		case string, int, uint64, int64, float64, bool:
+			keys = append(keys, fmt.Sprint(e))
+		default:
+			return nil, errors.New(": a list of keys")
+		}
+	}
+	return keys, nil
 }
 
 // Indicator is how vim mode's mode shows: its style, whether insert shows
