@@ -182,8 +182,16 @@ _zhist_search() {
   # Both ends open for reading and writing, so that opening returns even
   # when zhist fails to start; a dead zhist then shows as no frame in time
   exec {in}<>$dir/in {out}<>$dir/out
-  # ^C is SIGINT for the whole process group, not a key: without a trap it
-  # aborts the widget before the cleanup below and leaves the rows behind
+  # ^C comes as a key: the terminal's signal keys are off while the search
+  # is open, so that ^C reaches zhist as \x03, which cancels. As SIGINT it
+  # was handled by a trap, which zsh may run later than the loop below
+  # looks, so that the search went on and took what was typed next. The
+  # terminal's settings come back at the end; a shell killed meanwhile
+  # sets them anew at its next prompt. The trap stays for a SIGINT sent
+  # from elsewhere: without one it aborts the widget before the cleanup
+  # below and leaves the rows behind
+  local tty=
+  tty=$(command stty -g <$TTY 2>/dev/null) && command stty -isig <$TTY 2>/dev/null
   trap 'interrupted=1' INT
   # The pipes' fds are closed for zhist, which would otherwise be a writer
   # of its own input and never see it end
@@ -273,6 +281,7 @@ _zhist_search() {
     msg=${${msg%%$'\n'*}:-"zhist: the search did not answer"}
   fi
   (( interrupted || rc == 2 )) && _zhist_result=
+  [[ -n $tty ]] && command stty $tty <$TTY 2>/dev/null
   # Closing the pipe ends zhist; kill it too, in case it hangs
   exec {in}>&- {out}>&-
   kill $pid 2>/dev/null
