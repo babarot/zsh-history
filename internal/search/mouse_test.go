@@ -67,7 +67,7 @@ func TestMouseWheelAndMore(t *testing.T) {
 }
 
 func TestMouseTitle(t *testing.T) {
-	m := mouseModel(t, 5, Look{Columns: []string{}})
+	m := mouseModel(t, 5, Look{Columns: []string{}, Scopes: "name"})
 	// "scope: global" ends at column 78
 	click(m, 75, 11)
 	if m.scope != history.Dir {
@@ -77,8 +77,19 @@ func TestMouseTitle(t *testing.T) {
 	if m.scope != history.Dir {
 		t.Errorf("off the scope: %v", m.scope)
 	}
+	// With menu a click shows the three first, then picks the one clicked
+	fl := mouseModel(t, 5, Look{Columns: []string{}, Scopes: "menu"})
+	click(fl, 75, 11)
+	title := plain(fl.layout()[0])
+	if fl.scope != history.Global || !strings.Contains(title, "│") {
+		t.Fatalf("flash: scope %v title %q", fl.scope, title)
+	}
+	click(fl, len([]rune(title[:strings.Index(title, "repo")]))+1, 11)
+	if fl.scope != history.Repo {
+		t.Errorf("flash pick: scope %v", fl.scope)
+	}
 	tabs := mouseModel(t, 5, Look{Columns: []string{}, Scopes: "tabs"})
-	title := plain(tabs.layout()[0])
+	title = plain(tabs.layout()[0])
 	click(tabs, len([]rune(title[:strings.Index(title, "repo")]))+1, 11)
 	if tabs.scope != history.Repo {
 		t.Errorf("tabs: scope %v in %q", tabs.scope, title)

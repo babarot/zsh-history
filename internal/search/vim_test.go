@@ -199,7 +199,7 @@ func TestTextObjects(t *testing.T) {
 func TestVimRepeatSkipsListKeys(t *testing.T) {
 	// The scope changed and the list moved in an insert are not made
 	// again by .: only the change to the query is
-	f := vimRun(t, "aa bb cc", splitKeys("\x1b0cwx\x12\x1b[A\x1bw.")...)
+	f := vimRun(t, "aa bb cc", splitKeys("\x1b0cwx\x12\x12\x1b[A\x1bw.")...)
 	last := f[len(f)-1]
 	if last.query != "x x cc" || scopeOf(last) != "dir" {
 		t.Errorf("query %q, title %q", last.query, last.rows[0])

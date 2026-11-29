@@ -441,7 +441,8 @@ func TestScope(t *testing.T) {
 		history.Repo:   {{Text: "git status", InScope: true}, {Text: "make test", InScope: true}, {Text: "ls"}},
 	}
 	in := func(s history.Scope) []history.Command { return lists[s] }
-	f := run(t, New(in, history.Global, "", 80, 30), "\x12", "s", "\x12", "\x12", "\t", "\x1b[Z")
+	// The first ctrl+r shows the three; pressed while they show, the next
+	f := run(t, New(in, history.Global, "", 80, 30), "\x12\x12", "s", "\x12", "\x12", "\t", "\x1b[Z")
 	for i, want := range []struct {
 		scope string
 		rows  []string
@@ -467,7 +468,7 @@ func TestScope(t *testing.T) {
 		t.Errorf("query %q after the scopes changed", f[5].query)
 	}
 	// Enter takes the selected one of the scope
-	f = run(t, New(in, history.Global, "", 80, 30), "\x12\r")
+	f = run(t, New(in, history.Global, "", 80, 30), "\x12\x12\r")
 	if f[1].result != "make test" {
 		t.Errorf("accepted %q in dir", f[1].result)
 	}
@@ -559,7 +560,7 @@ func TestKeysGivenUp(t *testing.T) {
 // the three, the one on the selected row's background.
 func scopeOf(f frame) string {
 	title := f.rows[0]
-	if _, name, ok := strings.Cut(title, "scope: "); ok {
+	if _, name, ok := strings.Cut(title, "scope: "); ok && !strings.Contains(name, "│") {
 		return name
 	}
 	start := len([]rune(f.query)) + 1
@@ -582,28 +583,51 @@ func TestScopeFlash(t *testing.T) {
 	now := time.Unix(1000, 0)
 	m := New(Of(commands), history.Global, "", 100, 30)
 	m.now = func() time.Time { return now }
-	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
-	var b strings.Builder
-	_ = m.WriteFrame(&b, 1)
-	f := parse(t, b.String())[0]
-	if !strings.HasSuffix(f.rows[0], " global │ dir │ repo ") || scopeOf(f) != "dir" || f.tick != "2001" {
-		t.Fatalf("after ctrl+r: title %q tick %q", f.rows[0], f.tick)
+	frame := func(n int) frame {
+		var b strings.Builder
+		_ = m.WriteFrame(&b, n)
+		return parse(t, b.String())[0]
+	}
+	ctrlR := tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
+	// The first ctrl+r shows the three and changes nothing
+	m.Update(ctrlR)
+	f := frame(1)
+	if !strings.HasSuffix(f.rows[0], "scope:  global │ dir │ repo ") || scopeOf(f) != "global" || f.tick != "2001" {
+		t.Fatalf("first ctrl+r: title %q tick %q", f.rows[0], f.tick)
+	}
+	// Pressed while they show, the next; the moment starts again
+	now = now.Add(time.Second)
+	m.Update(ctrlR)
+	if f := frame(2); scopeOf(f) != "dir" || f.tick != "2001" {
+		t.Fatalf("second ctrl+r: scope %q tick %q", scopeOf(f), f.tick)
 	}
 	// Two seconds on, the tick the frame asked for brings the name back
 	now = now.Add(2 * time.Second)
 	m.Update(TickMsg{})
-	b.Reset()
-	_ = m.WriteFrame(&b, 2)
-	f = parse(t, b.String())[0]
-	if !strings.HasSuffix(f.rows[0], "scope: dir") || f.tick != "" {
+	if f := frame(3); !strings.HasSuffix(f.rows[0], "scope: dir") || f.tick != "" {
 		t.Errorf("after the flash: title %q tick %q", f.rows[0], f.tick)
 	}
-	// With scopes: tabs the three always show, and no tick is asked for
-	m.SetLook(Look{Scopes: "tabs"})
-	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	// Then the first press shows them again, without changing
+	m.Update(ctrlR)
+	if f := frame(4); scopeOf(f) != "dir" {
+		t.Errorf("again: scope %q", scopeOf(f))
+	}
+	// With name the key changes at once and the three never show
+	n := New(Of(commands), history.Global, "", 100, 30)
+	n.SetLook(Look{Scopes: "name"})
+	n.Update(ctrlR)
+	var b strings.Builder
+	_ = n.WriteFrame(&b, 1)
+	if f := parse(t, b.String())[0]; !strings.HasSuffix(f.rows[0], "scope: dir") || f.tick != "" {
+		t.Errorf("name: title %q tick %q", f.rows[0], f.tick)
+	}
+	// With tabs the three always show, the key changes at once, no tick
+	tabs := New(Of(commands), history.Global, "", 100, 30)
+	tabs.SetLook(Look{Scopes: "tabs"})
+	tabs.Update(ctrlR)
 	b.Reset()
-	_ = m.WriteFrame(&b, 3)
-	if f := parse(t, b.String())[0]; f.tick != "" || scopeOf(f) != "repo" {
+	_ = tabs.WriteFrame(&b, 1)
+	if f := parse(t, b.String())[0]; f.tick != "" || scopeOf(f) != "dir" {
 		t.Errorf("tabs: tick %q scope %q", f.tick, scopeOf(f))
 	}
 }
@@ -622,7 +646,12 @@ func TestScopeFlashNarrow(t *testing.T) {
 	m.SetPlace(history.Where{Dir: "/x", Repo: "github.com/someone/a-long-repository-name"})
 	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	title := plain(m.layout()[0])
-	if !strings.HasSuffix(title, " global │ dir │ repo ") || strings.Contains(title, "someone") {
+	if !strings.HasSuffix(title, "scope:  global │ dir │ repo ") || strings.Contains(title, "someone") {
 		t.Errorf("%q", title)
+	}
+	// Narrower still, the label goes too, the three staying
+	m.width = 40
+	if title := plain(m.layout()[0]); !strings.HasSuffix(title, " global │ dir │ repo ") || strings.Contains(title, "scope:") {
+		t.Errorf("narrower: %q", title)
 	}
 }

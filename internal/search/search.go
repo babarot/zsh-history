@@ -293,10 +293,7 @@ func (m *Model) do(a action) {
 		m.match()
 		m.sel = min(sel, max(0, len(m.matches)-1))
 	case actScope:
-		// The key that opened the search, pressed again, as in atuin. The
-		// three show for a moment, so that one sees where it went
-		m.nextScope()
-		m.flashScopes()
+		m.scopeKey()
 	case actUp:
 		m.sel = max(0, m.sel-1)
 	case actDown:
@@ -366,6 +363,21 @@ func (m *Model) setScope(scope history.Scope) {
 // nextScope goes to the next scope: global, dir, repo, and round.
 func (m *Model) nextScope() {
 	m.setScope(history.Scopes[(slices.Index(history.Scopes, m.scope)+1)%len(history.Scopes)])
+}
+
+// scopeKey is the key that opened the search, pressed again, as in atuin.
+// With scopes: menu, the first press shows the three scopes for a moment
+// and changes nothing; pressed while they show, it goes to the next. With
+// name or tabs it goes to the next at once.
+func (m *Model) scopeKey() {
+	if m.look.Scopes == "menu" {
+		if m.showScopes() {
+			m.nextScope()
+		}
+		m.flashScopes()
+		return
+	}
+	m.nextScope()
 }
 
 // flashScopes shows the three scopes for a moment, as the scope changed.

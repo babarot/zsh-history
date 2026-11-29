@@ -46,7 +46,7 @@ func (m *Model) WriteFrame(w io.Writer, n int) error {
 
 func (m *Model) writeScreen(b *bufio.Writer) {
 	fmt.Fprintf(b, "q\t%s\nc\t%d\n", records.Escape(string(m.query)), m.pos)
-	if left := m.flashUntil.Sub(m.now()); left > 0 && m.look.Scopes != "tabs" {
+	if left := m.flashUntil.Sub(m.now()); left > 0 && m.look.Scopes == "menu" {
 		fmt.Fprintf(b, "t\t%d\n", left.Milliseconds()+1)
 	}
 	if m.mouse {

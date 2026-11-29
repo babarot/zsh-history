@@ -51,8 +51,9 @@ func TestSearchScopes(t *testing.T) {
 	t.Setenv(EnvRepo, "github.com/x/r")
 	for _, tt := range []struct{ keys, want string }{
 		{"\r", "make"},
-		{"\x12\r", "pwd"},
-		{"\x12\x12\r", "ls"},
+		// The first ctrl+r shows the scopes, each after goes to the next
+		{"\x12\x12\r", "pwd"},
+		{"\x12\x12\x12\r", "ls"},
 	} {
 		in := "1 " + hex.EncodeToString([]byte(tt.keys)) + "\n"
 		var out, errOut bytes.Buffer

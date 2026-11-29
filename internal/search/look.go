@@ -54,8 +54,10 @@ type Look struct {
 	DayHeadings bool
 	// CursorRow paints the selected row's background, besides its bar
 	CursorRow bool
-	// Scopes shows the name of the scope (name), the three for a moment as it
-	// changes, or the three always with the one in use set off (tabs)
+	// Scopes is how the scope shows and the scope key acts: menu shows the
+	// name, the three for a moment at the key, which goes to the next only
+	// while they show; name shows the name, and the key goes to the next at
+	// once; tabs shows the three always, the one in use set off
 	Scopes string
 	// Theme names the palette: tokyonight, catppuccin, dracula, nord or
 	// gruvbox
@@ -63,7 +65,7 @@ type Look struct {
 }
 
 // DefaultLook is the look without a config.
-var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Scopes: "name", Theme: "tokyonight"}
+var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Scopes: "menu", Theme: "tokyonight"}
 
 // Theme is the colors of what is around the commands, which a config will
 // choose by name.
@@ -213,10 +215,15 @@ func (m *Model) titleLeft() []seg {
 // when they show, keep their room, and the place goes first.
 func (m *Model) titleRightIn(w int) []seg {
 	right := m.titleRight()
-	if m.showScopes() && width(m.titleLeft())+2+width(right) > w {
-		return m.scopesOnly()
+	fits := func(r []seg) bool { return width(m.titleLeft())+2+width(r) <= w }
+	if !m.showScopes() || fits(right) {
+		return right
 	}
-	return right
+	// The place goes first, then the scope: label, the three staying
+	if right = m.scopesOnly(); fits(right) {
+		return right
+	}
+	return right[1:]
 }
 
 // titleRight is the title's end: the place, and the scope.
@@ -242,9 +249,10 @@ func (m *Model) titlePlace() []seg {
 
 // scopesOnly is the scope: the three, or the name of the one in use.
 func (m *Model) scopesOnly() []seg {
-	var right []seg
+	right := []seg{{"scope: ", fg(m.th().Desc)}}
 	if m.showScopes() {
-		// The three, the one in use on the selected row's background
+		// The three after the label, as scope: global grows into them, the
+		// one in use on the selected row's background
 		for i, s := range history.Scopes {
 			if i > 0 {
 				right = append(right, seg{"│", fg(m.th().Rule)})
@@ -256,7 +264,7 @@ func (m *Model) scopesOnly() []seg {
 			right = append(right, seg{" " + s.String() + " ", st})
 		}
 	} else {
-		right = append(right, seg{"scope: ", fg(m.th().Desc)}, seg{m.scope.String(), style{fg: m.th().Scope, bold: true}})
+		right = append(right, seg{m.scope.String(), style{fg: m.th().Scope, bold: true}})
 	}
 	return right
 }
@@ -613,7 +621,7 @@ const scopeFlash = 2 * time.Second
 // showScopes reports whether the title shows the three scopes: always with
 // scopes: tabs, else for a moment after the scope changed.
 func (m *Model) showScopes() bool {
-	return m.look.Scopes == "tabs" || m.now().Before(m.flashUntil)
+	return m.look.Scopes == "tabs" || m.look.Scopes == "menu" && m.now().Before(m.flashUntil)
 }
 
 // modeName is vim mode's mode, for the title; none in insert or without
