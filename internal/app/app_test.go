@@ -12,7 +12,7 @@ import (
 func zhist(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code = Run(args, &out, &errOut)
+	code = Run(args, strings.NewReader(""), &out, &errOut)
 	return out.String(), errOut.String(), code
 }
 
@@ -59,5 +59,17 @@ func TestCalledWrongly(t *testing.T) {
 				t.Errorf("stderr %q does not say %q", stderr, tt.want)
 			}
 		})
+	}
+}
+
+func TestInit(t *testing.T) {
+	stdout, stderr, code := zhist(t, "init", "zsh")
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "function zhist {") {
+		t.Errorf("exit %d, stderr %q, stdout %q", code, stderr, stdout)
+	}
+	for _, args := range [][]string{{"init"}, {"init", "bash"}, {"init", "zsh", "x"}} {
+		if _, stderr, code := zhist(t, args...); code != 2 || !strings.Contains(stderr, "only zsh") {
+			t.Errorf("%v: exit %d, stderr %q", args, code, stderr)
+		}
 	}
 }

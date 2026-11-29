@@ -1,13 +1,220 @@
 # zsh-history
 
-> [!NOTE]
-> zsh-history is being rewritten, and nothing here works yet. The old version, which kept the history in SQLite, is at the tag [`legacy`](https://github.com/babarot/zsh-history/tree/legacy).
+Search your zsh history in place, on the command line, and narrow it down to the commands you ran in the directory or the git repository you are in.
 
-`zhist` searches your zsh history in place, on the command line, and narrows it down to the commands you ran in the directory or the git repository you are in. It reads `$HISTFILE` as zsh writes it and keeps only where each command was run beside it.
+Press `^R`, and `zhist` opens your history under the prompt, newest first:
+
+- words narrow it to the commands holding them all, with the matches set off
+- each command shows when and where it last ran, under the day it ran, in the colors of its syntax
+- `^R` again shows the scopes, `global`, `dir` and `repo`, and pressed once more goes to the next: the commands run in this directory, or anywhere in this repository, its worktrees included
+- `Enter` puts the command on the line, without running it; `^X` hides it from the search for good
+- an optional vim mode, with motions, operators and text objects on the query, and the mouse
+- five themes, and keys you can change
+
+![zhist over a made-up history: narrowing it by words, going to the repository's scope, and putting a command on the line](docs/demo.gif)
+
+zhist reads `$HISTFILE` as zsh writes it, and never writes it. Where each command ran is kept beside it, in a file of its own, by a hook in your shell.
+
+## Install
+
+With [Homebrew](https://brew.sh/):
+
+```sh
+brew install babarot/tap/zhist
+```
+
+With [Nix](https://nixos.org/):
+
+```sh
+nix profile install github:babarot/nur-packages#zhist
+```
+
+With Go:
+
+```sh
+go install github.com/babarot/zsh-history/cmd/zhist@latest
+```
+
+Or take a binary from the [releases](https://github.com/babarot/zsh-history/releases), for Linux and macOS.
+
+Then add this to your `.zshrc`, after anything that sets `HISTFILE` or the history options:
+
+```zsh
+eval "$(zhist init zsh)"
+```
+
+A plugin manager can load `zsh-history.plugin.zsh` from this repository instead, which does the same when `zhist` is in your `PATH`.
+
+zhist needs a terminal with 24-bit color, and zsh saving each command as it runs, which `setopt share_history`, `inc_append_history` or `inc_append_history_time` does. With `setopt extended_history`, `$HISTFILE` says when each command ran, so that the history from before zhist was set up has times too. `zhist doctor` checks all of this.
+
+## Scopes
+
+| Scope | Commands |
+|---|---|
+| `global` | every command in `$HISTFILE`, the last run first |
+| `dir` | those run in this directory, the last one first |
+| `repo` | those run anywhere in this repository, its clones and worktrees included, the last one first |
+
+In `dir` and `repo`, the commands zhist has no record of, such as those from before it was set up, come after, dimmed. A repository is named by its `origin`, as `github.com/owner/name`, so that its clones and worktrees are one; one without `origin` is named by its path.
+
+![In a worktree: ^R shows the scopes and goes from global to dir, this worktree, and to repo, the whole repository](docs/scopes.gif)
+
+## Keys
+
+| Key | |
+|---|---|
+| typing, paste | narrow by words; a word with upper case matches case |
+| `↑` `↓`, `^P` `^N` | select |
+| `PageUp` `PageDown` | select a page up or down |
+| `Enter` | put the command on the line, without running it |
+| `^R` | show the scopes; pressed again while they show, go to the next |
+| `^X` | hide the command from the search, for good |
+| `Esc`, `^C` | give the line back as it was |
+| `←` `→` `^B` `^F`, `alt+b` `alt+f`, `Home` `End` `^A` `^E` | move in the query by a character, a word, or to an end |
+| `Backspace` `Delete`, `^W` `alt+d`, `^U` `^K` | delete a character, a word, or to an end |
+
+The keys can be changed in the [config](#config).
+
+### Vim mode
+
+With `controls.vim.enabled: true` in the config, the search opens in insert, where the keys are the same but `Esc` goes to normal; `controls.vim.start: normal` opens it in normal. Normal moves the list and edits the query as vim does:
+
+| Key | |
+|---|---|
+| `j` `k`, `gg` `G`, `^F` `^B` | select, the first or the last, a page |
+| `h` `l` `w` `b` `e` `W` `B` `E` `0` `^` `$` `f` `t` `F` `T` `;` `,` | move in the query, with counts |
+| `d` `c` `y` and a motion, `dd` `cc` `yy` `D` `C` | delete, change, yank |
+| `iw` `aw` `iW` `aW`, `i"` `a"` and the other quotes, `i(` `a(` and the other brackets | text objects |
+| `x` `X` `s` `S` `r` `~` `p` `P` `u` `.` | edit, put, undo, repeat |
+| `i` `a` `I` `A` | insert |
+| `v` `V` | select a part of the query, or all of it |
+| `Enter`, `^R`, `^X` | as in insert |
+| `Esc` | give the line back |
+
+There is no redo, since `^R` is the scope. The title shows `NORMAL` or `VISUAL` in those modes.
+
+![Vim mode: j and k on the list, then daW, cw, u and a visual selection on the query](docs/vim.gif)
+
+### Mouse
+
+A click selects a command, and a click on the selected one puts it on the line. The wheel moves the selection, a click on the scope shows the scopes or goes to the one clicked, and a click on the row that says how many more pages there. While the search is open the terminal sends the mouse to it, so selecting text takes the key your terminal uses to get past that, often shift or option. `controls.mouse: false` leaves the mouse to the terminal.
+
+## Config
+
+`~/.config/zhist/config.yaml` (under `$XDG_CONFIG_HOME` when it is set, or the file `$ZHIST_CONFIG` names) sets how the search looks, under `ui`, and how it is driven, under `controls`. Every key is optional, and a change shows from the next `^R`.
+
+```yaml
+ui:
+  theme: tokyonight      # tokyonight, catppuccin, dracula, nord or gruvbox
+  syntax: ""             # whose syntax colors: "" for the theme's, another theme, or none
+  match: background      # how matches show: background, color or underline
+  columns: [place, time] # what the right column shows, in order; [] for nothing
+  day_headings: true     # divide the list into days
+  cursor_row: true       # paint the selected row
+  scopes: menu           # menu: ^R shows the scopes, again goes to the next, as zsh's menu completion
+                         # name: ^R goes to the next at once; tabs: the scopes always show
+controls:
+  mouse: true            # take the mouse while the search is open
+  vim:
+    enabled: false       # vim mode
+    start: insert        # the mode the search opens in: insert or normal
+```
+
+`controls.keys` and `controls.vim.keys` change the keys of actions. A list replaces the keys of its action, `[]` leaves it on no key, and a key you write is taken from any action you did not write that had it by default:
+
+```yaml
+controls:
+  keys:
+    down: [down, ctrl+n, tab]
+    hide: [ctrl+d]
+  vim:
+    keys:
+      normal: [ctrl+o]   # leave insert with ctrl+o rather than esc
+```
+
+<details>
+<summary>The actions and their default keys</summary>
+
+```yaml
+controls:
+  keys:                  # the default mode, and vim's insert
+    accept: [enter]
+    cancel: [esc, ctrl+c]
+    up: [up, ctrl+p]
+    down: [down, ctrl+n]
+    page_up: [pgup]
+    page_down: [pgdown]
+    scope: [ctrl+r]
+    hide: [ctrl+x]
+    left: [left, ctrl+b]
+    right: [right, ctrl+f]
+    word_left: [alt+b]
+    word_right: [alt+f]
+    line_start: [home, ctrl+a]
+    line_end: [end, ctrl+e]
+    delete_back: [backspace]
+    delete: [delete]
+    delete_word_back: [ctrl+w]
+    delete_word: [alt+d]
+    delete_to_start: [ctrl+u]
+    delete_to_end: [ctrl+k]
+  vim:
+    keys:
+      normal: [esc]      # leave insert and visual for normal
+      accept: [enter]    # the rest act in normal and visual
+      cancel: [esc, ctrl+c]
+      up: [k, up]
+      down: [j, down]
+      page_up: [ctrl+b, pgup]
+      page_down: [ctrl+f, pgdown]
+      top: [gg]
+      bottom: [G]
+      scope: [ctrl+r]
+      hide: [ctrl+x]
+```
+
+</details>
+
+Keys are named as `enter`, `esc`, `tab`, `space`, `up`, `pgup`, `f1`, `ctrl+r`, `alt+b`, or a character. A key that types text cannot be given to an action of the default mode or insert, nor one of vim's grammar (its motions, operators and edits, which keep their keys) to an action of normal.
+
+A key or value zhist does not know is an error: the search still opens, with the defaults where the file is wrong, and says what is wrong in its title. When the keys have an error, or the file cannot be read, all keys are the defaults but hide is on no key, so that a key you moved it off does not hide a command. `zhist doctor` checks the file.
+
+## Commands
+
+```sh
+zhist init zsh                # the code for .zshrc
+zhist init zsh --bind '^X^R'  # bound to another key; --no-bind binds none
+zhist init zsh --no-record    # without the hook that records where commands run
+zhist list --scope repo       # the history of this repository, as text
+zhist list --scope dir --query 'git log' --format tsv
+zhist gc                      # drop the records of commands gone from $HISTFILE
+zhist doctor                  # check the setup
+```
+
+`zhist` in your shell is a function that `zhist init zsh` defines: it passes `$HISTFILE`, which zsh does not export, and the repository you are in.
+
+## What is recorded
+
+For each command zsh saves to `$HISTFILE`, the hook appends a line to `${XDG_DATA_HOME:-~/.local/share}/zhist/records.tsv`: the time, a hash of the command, the directory and the repository. The file holds no command text and is readable by you only. It grows with each command run; `zhist gc` drops the records of commands that are gone from `$HISTFILE`, keeping the newest run of each command in each place, and keeps the file before as `records.tsv.bak`. A command hidden with `^X` is recorded by its hash too, so that it stays hidden when it is run again.
+
+A command zsh does not save, such as one starting with a space, one `HISTORY_IGNORE` matches, or one another hook refuses, is not recorded either. Since a command is recorded once the next one shows zsh saved it, the last command of a shell is not recorded.
+
+## Troubleshooting
+
+`zhist doctor` checks the shell's options, the hook, the key binding, the records and the config, and says what to do about each problem.
+
+- Nothing in `dir` or `repo`: only commands run since zhist was set up have a place; the rest come after, dimmed.
+- The colors are wrong: the terminal needs 24-bit color (`COLORTERM=truecolor`).
+- `alt+b` and the like type a character: the terminal has to send option or alt as escape, such as `macos-option-as-alt` in Ghostty or "Use Option as Meta key" in Terminal.app.
+- A key given `ctrl+s` or `ctrl+q` does nothing: the terminal's flow control takes them; `stty -ixon` frees them.
+
+## Upgrading from the old zsh-history
+
+The version before this rewrite kept the history in SQLite; it is at the tag [`legacy`](https://github.com/babarot/zsh-history/tree/legacy). zhist reads `$HISTFILE` instead and imports nothing from the old database: remove the old plugin from your `.zshrc` and set zhist up as above. The places of commands are known from then on.
 
 ## Development
 
-The tasks are in `mise.toml`: `mise tasks` lists them, and `mise run test`, `mise run lint` and `mise run vuln` are what CI runs. How the packages depend on each other is in [docs/architecture.md](docs/architecture.md).
+The tasks are in `mise.toml`: `mise tasks` lists them, and `mise run test`, `mise run lint` and `mise run vuln` are what CI runs. The tests that run zsh are skipped without it, unless `ZHIST_TEST_ZSH` is set, as CI does. `mise run demo` records the GIFs in `docs` with [VHS](https://github.com/charmbracelet/vhs) in Docker, in a made-up home (`demo/recording`). How the packages depend on each other is in [docs/architecture.md](docs/architecture.md).
 
 ## License
 

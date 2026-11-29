@@ -1,0 +1,881 @@
+package search
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/babarot/zsh-history/internal/history"
+)
+
+// style is how a piece of a row looks, as region_highlight writes it.
+type style struct {
+	fg, bg          string
+	bold, underline bool
+}
+
+// zle is the style as region_highlight takes it.
+func (s style) zle() string {
+	var p []string
+	if s.fg != "" {
+		p = append(p, "fg="+s.fg)
+	}
+	if s.bg != "" {
+		p = append(p, "bg="+s.bg)
+	}
+	if s.bold {
+		p = append(p, "bold")
+	}
+	if s.underline {
+		p = append(p, "underline")
+	}
+	return strings.Join(p, ",")
+}
+
+// Look is what of the search's look can be chosen, as a config file will
+// set it. DefaultLook is what it is without one.
+type Look struct {
+	// Syntax is whose syntax colors the commands take: "" for the theme's,
+	// another theme's name, or none for no syntax colors
+	Syntax string
+	// Match is how the characters a query matches show: background, color
+	// (orange and bold) or underline
+	Match string
+	// Columns is what the right column shows, in its order: place, where
+	// the command last ran (left out in dir, where it is here), and time,
+	// how long ago
+	Columns []string
+	// DayHeadings divides dir and repo into days, under a rule each
+	DayHeadings bool
+	// CursorRow paints the selected row's background, besides its bar
+	CursorRow bool
+	// Scopes is how the scope shows and the scope key acts: menu shows the
+	// name, the three for a moment at the key, which goes to the next only
+	// while they show; name shows the name, and the key goes to the next at
+	// once; tabs shows the three always, the one in use set off
+	Scopes string
+	// Theme names the palette: tokyonight, catppuccin, dracula, nord or
+	// gruvbox
+	Theme string
+}
+
+// DefaultLook is the look without a config.
+var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Scopes: "menu", Theme: "tokyonight"}
+
+// Theme is the colors of what is around the commands, which a config will
+// choose by name.
+type Theme struct {
+	Title     string // zhist in the title
+	Bar       string // the bar of the selected row
+	CursorRow string // its background; "" for none
+	Desc      string // counts, times, places, commands with no record
+	Dim       string // the scopes not in use, and — for no record
+	Scope     string // the scope in use
+	Rule      string // the rules of the headings
+	Arrow     string // ↑ and ↓ of the rows that say how many more
+	HelpKey   string
+	HelpDesc  string
+	Sep       string
+	Name      string // a command, without syntax colors
+	Failure   string
+	// The characters a query matches, by Look.Match
+	MatchColor, MatchBg style
+	// Visual is what vim's visual selects in the query: the theme's accent
+	// behind dark text, so that it is not taken for a match or the row
+	Visual style
+	// Syntax colors each kind of a command's pieces
+	Syntax Syntax
+}
+
+// themes are the themes by name, each after a well-known palette, its
+// syntax colors included.
+var themes = map[string]Theme{
+	// https://github.com/folke/tokyonight.nvim, night
+	"tokyonight": {
+		Title: "#7AA2F7", Bar: "#7AA2F7", CursorRow: "#283457",
+		Desc: "#737AA2", Dim: "#3B4261", Scope: "#BB9AF7", Rule: "#3B4261", Arrow: "#7DCFFF",
+		HelpKey: "#737AA2", HelpDesc: "#545C7E", Sep: "#3B4261", Name: "#C0CAF5", Failure: "#F7768E",
+		MatchColor: style{fg: "#FF9E64", bold: true}, MatchBg: style{fg: "#E0AF68", bg: "#3D3424", bold: true},
+		Visual: style{fg: "#1A1B26", bg: "#7AA2F7"},
+		Syntax: Syntax{kCommand: "#7DCFFF", kArg: "#C0CAF5", kFlag: "#E0AF68", kString: "#9ECE6A", kVar: "#BB9AF7", kOp: "#89DDFF", kPath: "#C0CAF5", kNumber: "#FF9E64", kPlain: "#A9B1D6"},
+	},
+	// https://catppuccin.com/palette, mocha
+	"catppuccin": {
+		Title: "#CBA6F7", Bar: "#CBA6F7", CursorRow: "#313244",
+		Desc: "#7F849C", Dim: "#45475A", Scope: "#89B4FA", Rule: "#45475A", Arrow: "#F5C2E7",
+		HelpKey: "#7F849C", HelpDesc: "#585B70", Sep: "#45475A", Name: "#CDD6F4", Failure: "#F38BA8",
+		MatchColor: style{fg: "#FAB387", bold: true}, MatchBg: style{fg: "#F9E2AF", bg: "#4A4548", bold: true},
+		Visual: style{fg: "#1E1E2E", bg: "#CBA6F7"},
+		Syntax: Syntax{kCommand: "#89B4FA", kArg: "#CDD6F4", kFlag: "#F9E2AF", kString: "#A6E3A1", kVar: "#EBA0AC", kOp: "#94E2D5", kPath: "#B4BEFE", kNumber: "#FAB387", kPlain: "#BAC2DE"},
+	},
+	// https://draculatheme.com/contribute
+	"dracula": {
+		Title: "#BD93F9", Bar: "#FF79C6", CursorRow: "#44475A",
+		Desc: "#6272A4", Dim: "#44475A", Scope: "#8BE9FD", Rule: "#44475A", Arrow: "#FF79C6",
+		HelpKey: "#6272A4", HelpDesc: "#4D5577", Sep: "#44475A", Name: "#F8F8F2", Failure: "#FF5555",
+		MatchColor: style{fg: "#FFB86C", bold: true}, MatchBg: style{fg: "#F1FA8C", bg: "#505447", bold: true},
+		Visual: style{fg: "#282A36", bg: "#BD93F9"},
+		Syntax: Syntax{kCommand: "#50FA7B", kArg: "#F8F8F2", kFlag: "#8BE9FD", kString: "#F1FA8C", kVar: "#BD93F9", kOp: "#FF79C6", kPath: "#F8F8F2", kNumber: "#FFB86C", kPlain: "#F8F8F2"},
+	},
+	// https://www.nordtheme.com/docs/colors-and-palettes
+	"nord": {
+		Title: "#88C0D0", Bar: "#88C0D0", CursorRow: "#3B4252",
+		Desc: "#7B88A1", Dim: "#4C566A", Scope: "#B48EAD", Rule: "#434C5E", Arrow: "#8FBCBB",
+		HelpKey: "#7B88A1", HelpDesc: "#4C566A", Sep: "#434C5E", Name: "#ECEFF4", Failure: "#BF616A",
+		MatchColor: style{fg: "#D08770", bold: true}, MatchBg: style{fg: "#EBCB8B", bg: "#54524F", bold: true},
+		Visual: style{fg: "#2E3440", bg: "#88C0D0"},
+		Syntax: Syntax{kCommand: "#88C0D0", kArg: "#D8DEE9", kFlag: "#8FBCBB", kString: "#A3BE8C", kVar: "#EBCB8B", kOp: "#81A1C1", kPath: "#E5E9F0", kNumber: "#B48EAD", kPlain: "#D8DEE9"},
+	},
+	// https://github.com/morhetz/gruvbox, dark
+	"gruvbox": {
+		Title: "#FE8019", Bar: "#FABD2F", CursorRow: "#3C3836",
+		Desc: "#928374", Dim: "#504945", Scope: "#83A598", Rule: "#504945", Arrow: "#8EC07C",
+		HelpKey: "#928374", HelpDesc: "#665C54", Sep: "#504945", Name: "#EBDBB2", Failure: "#FB4934",
+		MatchColor: style{fg: "#FE8019", bold: true}, MatchBg: style{fg: "#FABD2F", bg: "#524629", bold: true},
+		Visual: style{fg: "#282828", bg: "#83A598"},
+		Syntax: Syntax{kCommand: "#8EC07C", kArg: "#EBDBB2", kFlag: "#FE8019", kString: "#B8BB26", kVar: "#83A598", kOp: "#FB4934", kPath: "#D5C4A1", kNumber: "#D3869B", kPlain: "#EBDBB2"},
+	},
+}
+
+// seg is a piece of a row in one style.
+type seg struct {
+	text string
+	st   style
+}
+
+func fg(c string) style { return style{fg: c} }
+
+// layout is the rows under the command line: the title, the candidates,
+// some under the heading of their day, blank rows up to the height, so that
+// the help stays where it is, and the help.
+func (m *Model) layout() [][]seg {
+	width := m.width
+	if width <= 0 {
+		width = 80
+	}
+	// Two columns short, so that ZLE never wraps a row: ▎, ─ and … are
+	// ambiguous, two columns wide in some terminals
+	w := width - 2
+	rows := [][]seg{m.title(w)}
+	for _, it := range m.window() {
+		if it.more != 0 {
+			rows = append(rows, m.more(it.more < 0, it.count, it.days))
+			continue
+		}
+		if it.heading != "" {
+			rows = append(rows, m.heading(it.heading, it.count, w))
+			continue
+		}
+		rows = append(rows, m.candidate(it.index, w))
+	}
+	for len(rows) < 1+m.rows {
+		rows = append(rows, nil)
+	}
+	rows = append(rows, m.help(w))
+	for i := range rows {
+		rows[i] = clip(rows[i], w)
+	}
+	return rows
+}
+
+func (m *Model) title(w int) []seg {
+	left, right := m.titleLeft(), m.titleRightIn(w)
+	var notes []seg
+	if m.notice != "" {
+		notes = append(notes, seg{"  " + m.notice, fg(m.th().Failure)})
+	}
+	if m.failure != "" {
+		notes = append(notes, seg{"  " + m.failure, fg(m.th().Failure)})
+	}
+	// The notes take what the scope leaves, so that it stays in view
+	if room := w - width(left) - width(right) - 2; len(notes) > 0 && room > 4 {
+		left = append(left, clip(notes, room)...)
+	}
+	return spread(left, right, w)
+}
+
+// titleLeft is the title's start: zhist and the counts.
+func (m *Model) titleLeft() []seg {
+	left := []seg{{" ", style{}}, {"zhist", style{fg: m.th().Title, bold: true}}, {fmt.Sprintf("  %d of %d", len(m.matches), len(m.all)), fg(m.th().Desc)}}
+	if m.hidden > 0 {
+		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
+	}
+	if mode := m.modeName(); mode != "" {
+		left = append(left, seg{"  ", style{}}, seg{mode, style{fg: m.th().Scope, bold: true}})
+	}
+	return left
+}
+
+// titleRightIn is the title's end in a row of w columns: the three scopes,
+// when they show, keep their room, and the place goes first.
+func (m *Model) titleRightIn(w int) []seg {
+	right := m.titleRight()
+	fits := func(r []seg) bool { return width(m.titleLeft())+2+width(r) <= w }
+	if !m.showScopes() || fits(right) {
+		return right
+	}
+	// The place goes first, then the scope: label, the three staying
+	if right = m.scopesOnly(); fits(right) {
+		return right
+	}
+	return right[1:]
+}
+
+// titleRight is the title's end: the place, and the scope.
+func (m *Model) titleRight() []seg {
+	return append(m.titlePlace(), m.scopesOnly()...)
+}
+
+// titlePlace is the place of dir or repo, before the scope.
+func (m *Model) titlePlace() []seg {
+	var right []seg
+	switch m.scope {
+	case history.Dir:
+		right = append(right, seg{shortPath(m.display(m.place.Dir), 28) + "  ", fg(m.th().Desc)})
+	case history.Repo:
+		r := m.place.Repo
+		if r == "" {
+			r = "no repository"
+		}
+		right = append(right, seg{shortPath(r, 28) + "  ", fg(m.th().Desc)})
+	}
+	return right
+}
+
+// scopesOnly is the scope: the three, or the name of the one in use.
+func (m *Model) scopesOnly() []seg {
+	right := []seg{{"scope: ", fg(m.th().Desc)}}
+	if m.showScopes() {
+		// The three after the label, as scope: global grows into them, the
+		// one in use on the selected row's background
+		for i, s := range history.Scopes {
+			if i > 0 {
+				right = append(right, seg{"│", fg(m.th().Rule)})
+			}
+			st := fg(m.th().Dim)
+			if s == m.scope {
+				st = style{fg: m.th().Scope, bg: m.th().CursorRow, bold: true}
+			}
+			right = append(right, seg{" " + s.String() + " ", st})
+		}
+	} else {
+		right = append(right, seg{m.scope.String(), style{fg: m.th().Scope, bold: true}})
+	}
+	return right
+}
+
+// th is the theme of the look.
+func (m *Model) th() Theme {
+	if t, ok := themes[m.look.Theme]; ok {
+		return t
+	}
+	return themes[DefaultLook.Theme]
+}
+
+// syntax is the syntax colors of the look: none for none.
+func (m *Model) syntax() Syntax {
+	switch m.look.Syntax {
+	case "":
+		return m.th().Syntax
+	case "none":
+		return nil
+	}
+	if t, ok := themes[m.look.Syntax]; ok {
+		return t.Syntax
+	}
+	return m.th().Syntax
+}
+
+// spread puts right at the end of a row of w columns that starts with left.
+func spread(left, right []seg, w int) []seg {
+	gap := w - width(left) - width(right)
+	if gap < 2 {
+		return clip(append(left, append([]seg{{"  ", style{}}}, right...)...), w)
+	}
+	return append(append(left, seg{strings.Repeat(" ", gap), style{}}), right...)
+}
+
+func width(row []seg) int {
+	n := 0
+	for _, s := range row {
+		n += cells(s.text)
+	}
+	return n
+}
+
+func (m *Model) heading(day string, n int, w int) []seg {
+	count := fmt.Sprintf("%d command", n)
+	if n != 1 {
+		count += "s"
+	}
+	// The day and the count in the rule's color, so that the heading reads
+	// as one line and stays behind the commands
+	head := []seg{{"── ", fg(m.th().Rule)}, {day, style{fg: m.th().Rule, bold: true}}, {" ", style{}}}
+	fill := max(1, w-width(head)-cells(count)-4)
+	return append(head, seg{strings.Repeat("─", fill), fg(m.th().Rule)}, seg{" " + count + " ", fg(m.th().Rule)}, seg{"──", fg(m.th().Rule)})
+}
+
+// item is a row of the list: a candidate, by its index in matches, or the
+// heading of a day and how many candidates are under it.
+type item struct {
+	index   int
+	heading string
+	count   int
+	// more is -1 for the row that says how many are above, 1 below
+	more int
+	days int
+}
+
+// window is the rows of the list that are shown, the selected one among
+// them, as many as fit.
+func (m *Model) window() []item {
+	if m.items == nil {
+		m.makeItems()
+	}
+	items := m.items
+	n := len(items)
+	if n == 0 {
+		return nil
+	}
+	sel := m.itemOf[min(m.sel, len(m.itemOf)-1)]
+	// When the list does not fit, a row above says how many are above, and
+	// a row below how many are below; those rows take from the list. The
+	// selected row stays in view, with its heading when it comes first
+	top := min(m.view, n-1)
+	avail := m.rows
+	// Below three rows they would leave too little of the list, or none
+	moreRows := m.rows >= 3
+	for range 4 {
+		avail = m.rows
+		if moreRows && n > m.rows {
+			if top > 0 {
+				avail--
+			}
+			if top+avail < n {
+				avail--
+			}
+		}
+		avail = max(1, avail)
+		if sel < top {
+			top = sel
+			if top > 0 && items[top-1].heading != "" {
+				top--
+			}
+		}
+		if sel >= top+avail {
+			top = sel - avail + 1
+		}
+		// No blank rows at the end while there is more above
+		top = max(0, min(top, n-avail))
+	}
+	m.view = top
+	shown := slices.Clone(items[top:min(n, top+avail)])
+	if moreRows && top > 0 {
+		shown = append([]item{{index: -1, more: -1, count: m.countIn(items[:top])}}, shown...)
+	}
+	if end := top + avail; moreRows && end < n {
+		days := m.daysIn(items[end:])
+		if items[end].index >= 0 && top+avail > 0 {
+			// The day of the last row shown goes on below
+			days++
+		}
+		shown = append(shown, item{index: -1, more: 1, count: m.countIn(items[end:]), days: days})
+	}
+	return shown
+}
+
+// countIn is how many candidates there are in items, headings aside.
+func (m *Model) countIn(items []item) (n int) {
+	for _, it := range items {
+		if it.index >= 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// daysIn is how many day headings there are in items.
+func (m *Model) daysIn(items []item) (n int) {
+	for _, it := range items {
+		if it.heading != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// more is the row that says how many candidates are above (up) or below the
+// list, and over how many days below.
+func (m *Model) more(up bool, count, days int) []seg {
+	arrow, a := "↓", actPageDown
+	if up {
+		arrow, a = "↑", actPageUp
+	}
+	row := []seg{{"   ", style{}}, {arrow, fg(m.th().Arrow)}, {fmt.Sprintf(" %d more", count), fg(m.th().Desc)}}
+	if days > 1 {
+		row = append(row, seg{fmt.Sprintf(" over %d days", days), fg(m.th().Desc)})
+	}
+	// The key that pages there, in the mode the search is in; none when no
+	// key is on it
+	first := m.keys().first
+	if m.vs.on && m.vs.mode != modeInsert {
+		first = m.keys().vimFirst
+	}
+	if key, ok := first[a]; ok {
+		if key == "pgdown" {
+			key = "pgdn"
+		}
+		row = append(row, seg{"  " + helpName(key), fg(m.th().HelpKey)})
+	}
+	return row
+}
+
+// makeItems makes the rows of the list, the headings among them, once for
+// the candidates rather than on each key: in global that is every command.
+func (m *Model) makeItems() {
+	m.items = make([]item, 0, len(m.matches))
+	m.itemOf = make([]int, len(m.matches))
+	if !m.look.DayHeadings || m.scope == history.Global && !m.globalDays {
+		for i := range m.matches {
+			m.itemOf[i] = len(m.items)
+			m.items = append(m.items, item{index: i})
+		}
+		return
+	}
+	days := make([]string, len(m.matches))
+	count := map[string]int{}
+	for i, c := range m.matches {
+		days[i] = m.day(c)
+		count[days[i]]++
+	}
+	for i := range m.matches {
+		if i == 0 || days[i] != days[i-1] {
+			m.items = append(m.items, item{index: -1, heading: days[i], count: count[days[i]]})
+		}
+		m.itemOf[i] = len(m.items)
+		m.items = append(m.items, item{index: i})
+	}
+}
+
+// day is the heading a command goes under: the day it was last run here.
+func (m *Model) day(c history.Command) string {
+	if c.Last == 0 {
+		if m.scope == history.Global {
+			return "No date"
+		}
+		return "No record"
+	}
+	now := m.now()
+	t := time.Unix(c.Last, 0).In(now.Location())
+	y1, m1, d1 := now.Date()
+	y2, m2, d2 := t.Date()
+	days := int(time.Date(y1, m1, d1, 0, 0, 0, 0, time.UTC).Sub(time.Date(y2, m2, d2, 0, 0, 0, 0, time.UTC)).Hours() / 24)
+	switch {
+	case days <= 0:
+		return "Today"
+	case days == 1:
+		return "Yesterday"
+	case days < 7:
+		return t.Weekday().String()
+	case y1 == y2:
+		return t.Format("Mon, Jan 2")
+	}
+	return t.Format("Jan 2, 2006")
+}
+
+func (m *Model) candidate(i, w int) []seg {
+	c := m.matches[i]
+	selected := i == m.sel
+	bg := ""
+	if selected && m.look.CursorRow {
+		bg = m.th().CursorRow
+	}
+	on := func(st style) style {
+		if st.bg == "" {
+			st.bg = bg
+		}
+		return st
+	}
+	bar := " "
+	if selected {
+		bar = "▎"
+	}
+	lead := []seg{{bar, on(fg(m.th().Bar))}, {"  ", on(style{})}}
+	// The right column takes what the command leaves: the place shrinks to
+	// a third of the row and goes first when the command would get fewer
+	// than minBody columns, then the time
+	const minBody = 20
+	fits := func(right []seg) bool {
+		return len(right) == 0 || w-width(lead)-width(right)-3 >= minBody
+	}
+	var right []seg
+	if len(m.look.Columns) > 0 {
+		switch {
+		case c.Last != 0:
+			var place, when []seg
+			for _, col := range m.look.Columns {
+				if len(right) > 0 {
+					right = append(right, seg{"  ", on(style{})})
+				}
+				switch col {
+				case "place":
+					if m.scope == history.Dir || c.Where == "" {
+						if len(right) > 0 {
+							right = right[:len(right)-1]
+						}
+						continue
+					}
+					place = []seg{{shortPath(m.display(c.Where), min(26, w/3)), on(fg(m.th().Desc))}}
+					right = append(right, place...)
+				case "time":
+					when = []seg{{fmt.Sprintf("%3s", ago(m.now().Unix()-c.Last)), on(fg(m.th().Desc))}}
+					right = append(right, when...)
+				}
+			}
+			if !fits(right) {
+				right = when
+			}
+		case m.scope != history.Global:
+			right = []seg{{"—", on(fg(m.th().Dim))}}
+		}
+		if !fits(right) {
+			right = nil
+		}
+	}
+	room := w - width(lead) - width(right) - 1
+	if len(right) > 0 {
+		room -= 2
+	}
+	dimmed := m.scope != history.Global && !c.InScope
+	body := clip(m.command(c.Text, dimmed, on), room)
+	row := append(lead, body...)
+	row = append(row, seg{strings.Repeat(" ", max(1, w-width(row)-width(right)-1)), on(style{})})
+	return append(append(row, right...), seg{" ", on(style{})})
+}
+
+// command is a command as a row shows it: in its syntax colors, or dimmed
+// when zhist has no record of it, with the characters the query matches set
+// off.
+func (m *Model) command(text string, dimmed bool, on func(style) style) []seg {
+	syntax := m.syntax()
+	mark := marks([]rune(printable(text)), matchWords(string(m.query)))
+	var out []seg
+	i := 0
+	for _, t := range tokens(printable(text)) {
+		for _, r := range t.text {
+			st := fg(m.th().Name)
+			if c, ok := syntax[t.kind]; ok {
+				st = fg(c)
+			}
+			if dimmed {
+				st = fg(m.th().Desc)
+			}
+			if i < len(mark) && mark[i] {
+				switch m.look.Match {
+				case "color":
+					st = m.th().MatchColor
+				case "underline":
+					st.underline = true
+				default:
+					st = m.th().MatchBg
+				}
+			}
+			st = on(st)
+			if n := len(out); n > 0 && out[n-1].st == st {
+				out[n-1].text += string(r)
+			} else {
+				out = append(out, seg{string(r), st})
+			}
+			i++
+		}
+	}
+	return out
+}
+
+func (m *Model) help(w int) []seg {
+	keys := m.helpKeysFor()
+	pos := "0/0"
+	if len(m.matches) > 0 {
+		pos = fmt.Sprintf("%d/%d", m.sel+1, len(m.matches))
+	}
+	right := []seg{{pos, fg(m.th().Desc)}}
+	// On a narrow screen the keys go from the end, so that the position stays
+	for len(keys) > 1 {
+		if width(m.helpKeys(keys))+2+width(right) <= w {
+			break
+		}
+		keys = keys[:len(keys)-1]
+	}
+	return spread(m.helpKeys(keys), right, w)
+}
+
+// scopeFlash is how long the three scopes show after the scope changed,
+// before the title shows the name of the one in use alone again.
+const scopeFlash = 2 * time.Second
+
+// showScopes reports whether the title shows the three scopes: always with
+// scopes: tabs, else for a moment after the scope changed.
+func (m *Model) showScopes() bool {
+	return m.look.Scopes == "tabs" || m.look.Scopes == "menu" && m.now().Before(m.flashUntil)
+}
+
+// modeName is vim mode's mode, for the title; none in insert or without
+// vim mode, where the keys are those of the default mode.
+func (m *Model) modeName() string {
+	if !m.vs.on {
+		return ""
+	}
+	switch m.vs.mode {
+	case modeNormal:
+		return "NORMAL"
+	case modeVisual:
+		return "VISUAL"
+	case modeVisualLine:
+		return "VISUAL LINE"
+	}
+	return ""
+}
+
+// helpKeysFor is the keys the help shows, most needed first, for the mode.
+func (m *Model) helpKeysFor() [][2]string {
+	km := m.keys()
+	var keys [][2]string
+	// add puts an action's first key in the help, when it has one
+	add := func(first map[action]string, a action, what string) {
+		if k, ok := first[a]; ok {
+			keys = append(keys, [2]string{helpName(k), what})
+		}
+	}
+	// pair puts up and down as one entry: ↑/↓, or down first, as vim
+	// writes j/k
+	pair := func(first map[action]string, downFirst bool) {
+		up, okUp := first[actUp]
+		down, okDown := first[actDown]
+		switch {
+		case okUp && okDown && downFirst:
+			keys = append(keys, [2]string{helpName(down) + "/" + helpName(up), "select"})
+		case okUp && okDown:
+			keys = append(keys, [2]string{helpName(up) + "/" + helpName(down), "select"})
+		case okUp:
+			keys = append(keys, [2]string{helpName(up), "up"})
+		case okDown:
+			keys = append(keys, [2]string{helpName(down), "down"})
+		}
+	}
+	hide := func(first map[action]string) {
+		if m.hide != nil {
+			add(first, actHide, "hide")
+		}
+	}
+	switch {
+	case m.vs.on && m.vs.mode == modeNormal:
+		pair(km.vimFirst, true)
+		add(km.vimFirst, actAccept, "accept")
+		keys = append(keys, [2]string{"i", "insert"})
+		add(km.vimFirst, actScope, "scope")
+		hide(km.vimFirst)
+		add(km.vimFirst, actCancel, "cancel")
+		return keys
+	case m.vs.on && m.vs.mode != modeInsert:
+		keys = [][2]string{{"d", "delete"}, {"c", "change"}, {"y", "yank"}}
+		add(km.vimFirst, actNormal, "normal")
+		return keys
+	}
+	pair(km.first, false)
+	add(km.first, actAccept, "accept")
+	add(km.first, actScope, "scope")
+	hide(km.first)
+	if m.vs.on {
+		add(km.vimFirst, actNormal, "normal")
+		return keys
+	}
+	add(km.first, actCancel, "cancel")
+	return keys
+}
+
+// helpName is a key as the help writes it: ^x for ctrl+x, arrows for up
+// and down.
+func helpName(k string) string {
+	switch {
+	case k == "up":
+		return "↑"
+	case k == "down":
+		return "↓"
+	case strings.HasPrefix(k, "ctrl+"):
+		return "^" + strings.TrimPrefix(k, "ctrl+")
+	}
+	return k
+}
+
+func (m *Model) helpKeys(keys [][2]string) []seg {
+	left := []seg{{"  ", style{}}}
+	for i, kv := range keys {
+		if i > 0 {
+			left = append(left, seg{" • ", fg(m.th().Sep)})
+		}
+		left = append(left, seg{kv[0], fg(m.th().HelpKey)}, seg{" " + kv[1], fg(m.th().HelpDesc)})
+	}
+	return left
+}
+
+// ago is how long ago, in a few columns: 5m, 3h, 12d, 2y.
+func ago(seconds int64) string {
+	switch {
+	case seconds < 3600:
+		return fmt.Sprintf("%dm", max(1, seconds/60))
+	case seconds < 86400:
+		return fmt.Sprintf("%dh", seconds/3600)
+	case seconds < 365*86400:
+		return fmt.Sprintf("%dd", seconds/86400)
+	}
+	return fmt.Sprintf("%dy", seconds/(365*86400))
+}
+
+// display is a directory as a user writes it: ~ for the home.
+func (m *Model) display(dir string) string {
+	if m.home != "" && (dir == m.home || strings.HasPrefix(dir, m.home+"/")) {
+		return "~" + strings.TrimPrefix(dir, m.home)
+	}
+	return dir
+}
+
+// shortPath is p in w columns at most, its end kept: …/acme/rocket.
+func shortPath(p string, w int) string {
+	// As commands are: ZLE would draw a combining mark of a name in NFD,
+	// as macOS makes, as <3099>, wider than counted
+	p = printable(p)
+	if cells(p) <= w {
+		return p
+	}
+	parts := strings.Split(p, "/")
+	tail := parts[len(parts)-1]
+	for i := len(parts) - 2; i >= 0; i-- {
+		t := parts[i] + "/" + tail
+		if cells("…/"+t) > w {
+			break
+		}
+		tail = t
+	}
+	if cells("…/"+tail) <= w {
+		return "…/" + tail
+	}
+	r := []rune(tail)
+	for len(r) > 0 && cells("…"+string(r)) > w {
+		r = r[1:]
+	}
+	return "…" + string(r)
+}
+
+// matchWords are the words of the query as Match folds them.
+func matchWords(query string) (words []string) {
+	fold := !strings.ContainsFunc(query, unicode.IsUpper)
+	for w := range strings.FieldsSeq(query) {
+		if fold {
+			w = strings.ToLower(w)
+		}
+		words = append(words, w)
+	}
+	return words
+}
+
+// marks tells which runes of line belong to a word.
+func marks(line []rune, words []string) []bool {
+	mark := make([]bool, len(line))
+	if len(words) == 0 {
+		return mark
+	}
+	fold := true
+	for _, w := range words {
+		if strings.ContainsFunc(w, unicode.IsUpper) {
+			fold = false
+		}
+	}
+	text := line
+	if fold {
+		// Lower case per rune, so that positions stay the same
+		text = make([]rune, len(line))
+		for i, r := range line {
+			text[i] = unicode.ToLower(r)
+		}
+	}
+	for _, w := range words {
+		wr := []rune(w)
+		for i := 0; i+len(wr) <= len(text); i++ {
+			if string(text[i:i+len(wr)]) == w {
+				for j := i; j < i+len(wr); j++ {
+					mark[j] = true
+				}
+			}
+		}
+	}
+	return mark
+}
+
+// printable is s on one row of a width ZLE and the terminal agree on. A
+// newline shows as ⏎, a tab as a space, and another control character, or
+// one that cannot be shown, as ?. It is composed first (NFC), so that a
+// decomposed が from a macOS file name is one character, and then what
+// ZLE would show as <3099> or <200d>, or count wider than the terminal
+// draws, is left out: combining marks, format characters such as the zero
+// width joiner, variation selectors and skin tone modifiers. The widget
+// also turns what the system's zsh cannot print into ?. Spaces, the full
+// width one among them, stay.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n':
+			return '⏎'
+		case r == '\t':
+			return ' '
+		case unicode.In(r, unicode.Cf, unicode.Mn, unicode.Me), r >= 0x1f3fb && r <= 0x1f3ff:
+			return -1
+		case unicode.IsControl(r) || !unicode.IsPrint(r) && !unicode.Is(unicode.Zs, r):
+			return '?'
+		case r >= 0x1f000 && r <= 0x1faff && cells(string(r)) == 1:
+			// An emoji drawn as text, one column, which zsh counts two
+			return '?'
+		}
+		return r
+	}, norm.NFC.String(s))
+}
+
+// cells is the columns of s as ZLE counts them: each character on its own,
+// not as clusters a terminal may join.
+func cells(s string) int {
+	n := 0
+	for _, r := range s {
+		n += ansi.StringWidth(string(r))
+	}
+	return n
+}
+
+// clip cuts a row to width columns, ending it with … when cut.
+func clip(row []seg, width int) []seg {
+	total := 0
+	for _, s := range row {
+		total += cells(s.text)
+	}
+	if total <= width {
+		return row
+	}
+	room := width - 1
+	var out []seg
+	for _, s := range row {
+		var b strings.Builder
+		for _, r := range s.text {
+			w := cells(string(r))
+			if w > room {
+				return append(out, seg{b.String() + "…", s.st})
+			}
+			b.WriteRune(r)
+			room -= w
+		}
+		out = append(out, s)
+	}
+	return out
+}
