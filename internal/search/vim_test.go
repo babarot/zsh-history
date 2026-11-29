@@ -79,6 +79,8 @@ func TestVimEditing(t *testing.T) {
 		{"C on nothing", "", "\x1bCab\x1b", "ab", "1"},
 		{". stops where its text object is not", `a "b" cc dd`, "\x1b0ci\"x\x1b$.", `a "x" cc dd`, "10"},
 		{". stops where its find fails", "ab cb", "\x1b0cfbx\x1b$.", "x cb", "3"},
+		{"j after f in visual", "aj bc", "\x1b0vfjd", " bc", "0"},
+		{". typed as text does not recurse", "aj bc", "\x1b0vfjcd.\x1b0.", "d. bc", "0"},
 		{"a pasted key name is text", "aa bb", "\x1b0i\x1b[200~enter\x1b[201~\x1bw.", "enteraa enterbb", "12"},
 		{". makes the first insert again", "", "ab\x1b.", "aabb", "2"},
 	} {
@@ -213,5 +215,12 @@ func TestVimRepeatSkipsListKeysInVisual(t *testing.T) {
 	f := run(t, m, splitKeys("\x1b0v\x18jd.")...)
 	if last := f[len(f)-1]; last.query != "z" || hidden != 1 {
 		t.Errorf("query %q, hidden %d", last.query, hidden)
+	}
+}
+
+func TestVimFailedRepeatEndsInNormal(t *testing.T) {
+	f := vimRun(t, "aj bc", splitKeys("\x1b0vfjcd.\x1b0.")...)
+	if title := f[len(f)-1].rows[0]; !strings.Contains(title, "NORMAL") {
+		t.Errorf("title %q", title)
 	}
 }

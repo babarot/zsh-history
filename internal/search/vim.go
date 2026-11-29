@@ -118,7 +118,8 @@ func (m *Model) vimKey(k tea.KeyPressMsg) {
 	default:
 		// A change made in visual is made again by its keys from the v:
 		// not those that act on the list, j and k among them there
-		if name := keyName(k); !v.inserting && !v.replaying && editsQuery(name) && name != "j" && name != "k" {
+		// (a j or k a key waits for, as after f, is its argument)
+		if name := keyName(k); !v.inserting && !v.replaying && editsQuery(name) && (v.pending != "" || name != "j" && name != "k") {
 			v.cmd = append(v.cmd, k)
 		}
 		m.visualKey(k)
@@ -409,13 +410,20 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 		m.filter()
 	case ".":
 		m.idle()
+		// Within its own replay it is text that failed to be typed: making
+		// the change again from there would never end
+		if v.replaying {
+			v.failed = true
+			return
+		}
 		last := v.last
 		v.replaying, v.failed = true, false
 		for _, key := range last {
 			m.vimKey(key)
 			if v.failed {
-				// What it would type is not typed: back to normal
-				if v.mode == modeInsert {
+				// What it would type is not typed, nor a selection left:
+				// back to normal
+				if v.mode != modeNormal {
 					m.toNormal()
 				}
 				break
@@ -530,9 +538,7 @@ func (m *Model) motionDone(name string) {
 		inclusive, ok = true, true
 	}
 	if !ok {
-		if v.op != 0 {
-			v.failed = true
-		}
+		v.failed = true
 		v.op = 0
 		m.idle()
 		return
