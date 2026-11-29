@@ -2,7 +2,7 @@
 
 Search your zsh history in place, on the command line, and narrow it down to the commands you ran in the directory or the git repository you are in.
 
-Press `^R`, and the history opens under your prompt, newest first. Type words to keep the commands holding them all; `^R` again narrows to the commands run where you are:
+Press `^R`, and the history opens under your prompt, newest first. Type words to keep the commands holding them all; `^R` again shows the scopes, and pressed once more narrows to the commands run where you are:
 
 - `global`: every command in `$HISTFILE`, the last run first
 - `dir`: those run in this directory, the last one first
@@ -54,7 +54,7 @@ zhist needs zsh to save each command as it runs, which `setopt share_history`, `
 | `↑` `↓`, `^P` `^N` | select |
 | `PageUp` `PageDown` | select a page up or down |
 | `Enter` | put the command on the line, without running it |
-| `^R` | go through `global`, `dir` and `repo`: the key that opened the search, again |
+| `^R` | show `global`, `dir` and `repo`; pressed again while they show, go to the next. The key that opened the search, again |
 | `^X` | hide the command from the search, for good |
 | `Esc`, `^C` | give the line back as it was |
 | `←` `→` `^B` `^F`, `alt+b` `alt+f`, `Home` `End` `^A` `^E` | move in the query by a character, a word, or to an end |
@@ -76,7 +76,7 @@ ui:
   columns: [place, time] # what the right column shows, in order; [] for nothing
   day_headings: true     # divide the list into days
   cursor_row: true       # paint the selected row
-  scopes: name           # the scope's name (all three for a moment as it changes), or all three always with tabs
+  scopes: flash          # flash: ^R shows all three for a moment and goes to the next while they show; name: ^R goes to the next at once; tabs: all three always
 controls:
   mouse: true            # take the mouse while the search is open
   vim:

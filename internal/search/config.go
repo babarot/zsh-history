@@ -13,7 +13,7 @@ import (
 var (
 	matches     = []string{"background", "color", "underline"}
 	columns     = []string{"place", "time"}
-	scopeStyles = []string{"name", "tabs"}
+	scopeStyles = []string{"flash", "name", "tabs"}
 )
 
 // vimStarts are the modes vim mode may open in.

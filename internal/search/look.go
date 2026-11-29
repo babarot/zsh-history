@@ -54,8 +54,10 @@ type Look struct {
 	DayHeadings bool
 	// CursorRow paints the selected row's background, besides its bar
 	CursorRow bool
-	// Scopes shows the name of the scope (name), the three for a moment as it
-	// changes, or the three always with the one in use set off (tabs)
+	// Scopes is how the scope shows and the scope key acts: flash shows the
+	// name, the three for a moment at the key, which goes to the next only
+	// while they show; name shows the name, and the key goes to the next at
+	// once; tabs shows the three always, the one in use set off
 	Scopes string
 	// Theme names the palette: tokyonight, catppuccin, dracula, nord or
 	// gruvbox
@@ -63,7 +65,7 @@ type Look struct {
 }
 
 // DefaultLook is the look without a config.
-var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Scopes: "name", Theme: "tokyonight"}
+var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Scopes: "flash", Theme: "tokyonight"}
 
 // Theme is the colors of what is around the commands, which a config will
 // choose by name.
@@ -619,7 +621,7 @@ const scopeFlash = 2 * time.Second
 // showScopes reports whether the title shows the three scopes: always with
 // scopes: tabs, else for a moment after the scope changed.
 func (m *Model) showScopes() bool {
-	return m.look.Scopes == "tabs" || m.now().Before(m.flashUntil)
+	return m.look.Scopes == "tabs" || m.look.Scopes == "flash" && m.now().Before(m.flashUntil)
 }
 
 // modeName is vim mode's mode, for the title; none in insert or without

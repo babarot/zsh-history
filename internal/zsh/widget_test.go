@@ -432,7 +432,7 @@ func TestWidgetTick(t *testing.T) {
 	bin := zhistBinary(t)
 	ran := typeKeys(t, bin, widgetHistory, []keys{
 		{"\x12", "scope: global"},
-		{"\x12", "scope: dir"},
+		{"\x12\x12", "scope: dir"},
 		{"\x1b", "sleep 0.3"},
 		{"print ticked >>$EXP/ran\r", "<A 2> "},
 	})

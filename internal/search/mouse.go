@@ -136,8 +136,8 @@ func (m *Model) clickTitle(x int) {
 		return // cut off, or not on it
 	}
 	if !m.showScopes() {
-		m.nextScope()
-		m.flashScopes()
+		// As the key: with flash the three show first; with name, the next
+		m.scopeKey()
 		return
 	}
 	at := start
@@ -147,7 +147,9 @@ func (m *Model) clickTitle(x int) {
 			for _, sc := range history.Scopes {
 				if strings.TrimSpace(s.text) == sc.String() && sc != m.scope {
 					m.setScope(sc)
-					m.flashScopes()
+					if m.look.Scopes == "flash" {
+						m.flashScopes()
+					}
 				}
 			}
 			return
