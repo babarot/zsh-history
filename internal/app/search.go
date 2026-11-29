@@ -19,6 +19,7 @@ type searchOptions struct {
 	query   string
 	columns int
 	lines   int
+	until   int64
 }
 
 // newSearchCommand is the search the zsh widget runs. It is not for people:
@@ -42,7 +43,7 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 			if err != nil {
 				return failed{err}
 			}
-			h, err := load()
+			h, err := load(o.until)
 			if err != nil {
 				return failed{err}
 			}
@@ -83,5 +84,6 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 	flags.StringVar(&o.query, "query", "", "the query to start with")
 	flags.IntVar(&o.columns, "columns", 80, "the width of the terminal")
 	flags.IntVar(&o.lines, "lines", 24, "the height of the terminal")
+	flags.Int64Var(&o.until, "until", 0, "leave out what started after this Unix time, when the shell last took in $HISTFILE; 0 for none")
 	return cmd
 }

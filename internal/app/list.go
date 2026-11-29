@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -75,7 +76,7 @@ func (o listOptions) run(stdout io.Writer) error {
 	if err != nil {
 		return failed{err}
 	}
-	h, err := load()
+	h, err := load(0)
 	if err != nil {
 		return failed{err}
 	}
@@ -109,13 +110,15 @@ func (o listOptions) where() (history.Where, error) {
 	return history.Where{Dir: dir, Repo: o.repo}, nil
 }
 
-// load reads $HISTFILE, as the shell function passes it, and the records.
-func load() (*history.History, error) {
+// load reads $HISTFILE, as the shell function passes it, and the records,
+// as of until in Unix seconds when it is not 0: the commands that started
+// later and their records are left out.
+func load(until int64) (*history.History, error) {
 	path := os.Getenv(EnvHistfile)
 	if path == "" {
 		return nil, errors.New(EnvHistfile + " is not set: run zhist through the shell function eval \"$(zhist init zsh)\" defines")
 	}
-	commands, err := histfile.ReadTimed(path)
+	commands, err := histfile.ReadTimedUntil(path, until)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +129,9 @@ func load() (*history.History, error) {
 	rec, err := records.Read(recPath)
 	if err != nil {
 		return nil, err
+	}
+	if until > 0 {
+		rec.Runs = slices.DeleteFunc(rec.Runs, func(r records.Run) bool { return r.Time > until })
 	}
 	saved := make([]history.Saved, len(commands))
 	for i, c := range commands {

@@ -34,11 +34,19 @@ func Read(path string) ([]string, error) {
 
 // ReadTimed is Read with when each command last started.
 func ReadTimed(path string) ([]Command, error) {
+	return ReadTimedUntil(path, 0)
+}
+
+// ReadTimedUntil is ReadTimed as of until, in Unix seconds: the commands
+// that started later are left out before each text is taken once, so that
+// a text run again since comes with the time of its place before. Those
+// with no time are kept, and an until of 0 keeps every command.
+func ReadTimedUntil(path string, until int64) ([]Command, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	return ParseTimed(data), nil
+	return parseTimed(data, until), nil
 }
 
 // Parse is the commands in the content of a HISTFILE, newest first, each
@@ -54,11 +62,16 @@ func Parse(data []byte) []string {
 
 // ParseTimed is Parse with when each command last started: the time of its
 // last place.
-func ParseTimed(data []byte) []Command {
+func ParseTimed(data []byte) []Command { return parseTimed(data, 0) }
+
+func parseTimed(data []byte, until int64) []Command {
 	all := commands(data)
 	seen := make(map[string]bool, len(all))
 	out := make([]Command, 0, len(all))
 	for _, c := range slices.Backward(all) {
+		if until > 0 && c.Time > until {
+			continue
+		}
 		if !seen[c.Text] {
 			seen[c.Text] = true
 			out = append(out, c)
