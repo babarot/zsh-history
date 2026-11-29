@@ -83,6 +83,9 @@ type Theme struct {
 	Failure   string
 	// The characters a query matches, by Look.Match
 	MatchColor, MatchBg style
+	// Visual is what vim's visual selects in the query: the theme's accent
+	// behind dark text, so that it is not taken for a match or the row
+	Visual style
 	// Syntax colors each kind of a command's pieces
 	Syntax Syntax
 }
@@ -96,6 +99,7 @@ var themes = map[string]Theme{
 		Desc: "#737AA2", Dim: "#3B4261", Scope: "#BB9AF7", Rule: "#3B4261", Arrow: "#7DCFFF",
 		HelpKey: "#737AA2", HelpDesc: "#545C7E", Sep: "#3B4261", Name: "#C0CAF5", Failure: "#F7768E",
 		MatchColor: style{fg: "#FF9E64", bold: true}, MatchBg: style{fg: "#E0AF68", bg: "#3D3424", bold: true},
+		Visual: style{fg: "#1A1B26", bg: "#7AA2F7"},
 		Syntax: Syntax{kCommand: "#7DCFFF", kArg: "#C0CAF5", kFlag: "#E0AF68", kString: "#9ECE6A", kVar: "#BB9AF7", kOp: "#89DDFF", kPath: "#C0CAF5", kNumber: "#FF9E64", kPlain: "#A9B1D6"},
 	},
 	// https://catppuccin.com/palette, mocha
@@ -104,6 +108,7 @@ var themes = map[string]Theme{
 		Desc: "#7F849C", Dim: "#45475A", Scope: "#89B4FA", Rule: "#45475A", Arrow: "#F5C2E7",
 		HelpKey: "#7F849C", HelpDesc: "#585B70", Sep: "#45475A", Name: "#CDD6F4", Failure: "#F38BA8",
 		MatchColor: style{fg: "#FAB387", bold: true}, MatchBg: style{fg: "#F9E2AF", bg: "#4A4548", bold: true},
+		Visual: style{fg: "#1E1E2E", bg: "#CBA6F7"},
 		Syntax: Syntax{kCommand: "#89B4FA", kArg: "#CDD6F4", kFlag: "#F9E2AF", kString: "#A6E3A1", kVar: "#EBA0AC", kOp: "#94E2D5", kPath: "#B4BEFE", kNumber: "#FAB387", kPlain: "#BAC2DE"},
 	},
 	// https://draculatheme.com/contribute
@@ -112,6 +117,7 @@ var themes = map[string]Theme{
 		Desc: "#6272A4", Dim: "#44475A", Scope: "#8BE9FD", Rule: "#44475A", Arrow: "#FF79C6",
 		HelpKey: "#6272A4", HelpDesc: "#4D5577", Sep: "#44475A", Name: "#F8F8F2", Failure: "#FF5555",
 		MatchColor: style{fg: "#FFB86C", bold: true}, MatchBg: style{fg: "#F1FA8C", bg: "#505447", bold: true},
+		Visual: style{fg: "#282A36", bg: "#BD93F9"},
 		Syntax: Syntax{kCommand: "#50FA7B", kArg: "#F8F8F2", kFlag: "#8BE9FD", kString: "#F1FA8C", kVar: "#BD93F9", kOp: "#FF79C6", kPath: "#F8F8F2", kNumber: "#FFB86C", kPlain: "#F8F8F2"},
 	},
 	// https://www.nordtheme.com/docs/colors-and-palettes
@@ -120,6 +126,7 @@ var themes = map[string]Theme{
 		Desc: "#7B88A1", Dim: "#4C566A", Scope: "#B48EAD", Rule: "#434C5E", Arrow: "#8FBCBB",
 		HelpKey: "#7B88A1", HelpDesc: "#4C566A", Sep: "#434C5E", Name: "#ECEFF4", Failure: "#BF616A",
 		MatchColor: style{fg: "#D08770", bold: true}, MatchBg: style{fg: "#EBCB8B", bg: "#54524F", bold: true},
+		Visual: style{fg: "#2E3440", bg: "#88C0D0"},
 		Syntax: Syntax{kCommand: "#88C0D0", kArg: "#D8DEE9", kFlag: "#8FBCBB", kString: "#A3BE8C", kVar: "#EBCB8B", kOp: "#81A1C1", kPath: "#E5E9F0", kNumber: "#B48EAD", kPlain: "#D8DEE9"},
 	},
 	// https://github.com/morhetz/gruvbox, dark
@@ -128,6 +135,7 @@ var themes = map[string]Theme{
 		Desc: "#928374", Dim: "#504945", Scope: "#83A598", Rule: "#504945", Arrow: "#8EC07C",
 		HelpKey: "#928374", HelpDesc: "#665C54", Sep: "#504945", Name: "#EBDBB2", Failure: "#FB4934",
 		MatchColor: style{fg: "#FE8019", bold: true}, MatchBg: style{fg: "#FABD2F", bg: "#524629", bold: true},
+		Visual: style{fg: "#282828", bg: "#83A598"},
 		Syntax: Syntax{kCommand: "#8EC07C", kArg: "#EBDBB2", kFlag: "#FE8019", kString: "#B8BB26", kVar: "#83A598", kOp: "#FB4934", kPath: "#D5C4A1", kNumber: "#D3869B", kPlain: "#EBDBB2"},
 	},
 }
@@ -194,6 +202,9 @@ func (m *Model) titleLeft() []seg {
 	left := []seg{{" ", style{}}, {"zhist", style{fg: m.th().Title, bold: true}}, {fmt.Sprintf("  %d of %d", len(m.matches), len(m.all)), fg(m.th().Desc)}}
 	if m.hidden > 0 {
 		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
+	}
+	if mode := m.modeName(); mode != "" {
+		left = append(left, seg{"  ", style{}}, seg{mode, style{fg: m.th().Scope, bold: true}})
 	}
 	return left
 }
@@ -545,11 +556,7 @@ func (m *Model) command(text string, dimmed bool, on func(style) style) []seg {
 }
 
 func (m *Model) help(w int) []seg {
-	keys := [][2]string{{"↑/↓", "select"}, {"enter", "accept"}, {"^r", "scope"}}
-	if m.hide != nil {
-		keys = append(keys, [2]string{"^x", "hide"})
-	}
-	keys = append(keys, [2]string{"esc", "cancel"})
+	keys := m.helpKeysFor()
 	pos := "0/0"
 	if len(m.matches) > 0 {
 		pos = fmt.Sprintf("%d/%d", m.sel+1, len(m.matches))
@@ -563,6 +570,47 @@ func (m *Model) help(w int) []seg {
 		keys = keys[:len(keys)-1]
 	}
 	return spread(m.helpKeys(keys), right, w)
+}
+
+// modeName is vim mode's mode, for the title; none in insert or without
+// vim mode, where the keys are those of the default mode.
+func (m *Model) modeName() string {
+	if !m.vs.on {
+		return ""
+	}
+	switch m.vs.mode {
+	case modeNormal:
+		return "NORMAL"
+	case modeVisual:
+		return "VISUAL"
+	case modeVisualLine:
+		return "VISUAL LINE"
+	}
+	return ""
+}
+
+// helpKeysFor is the keys the help shows, most needed first, for the mode.
+func (m *Model) helpKeysFor() [][2]string {
+	hide := m.hide != nil
+	var keys [][2]string
+	switch {
+	case m.vs.on && m.vs.mode == modeNormal:
+		keys = [][2]string{{"j/k", "select"}, {"enter", "accept"}, {"i", "insert"}, {"^r", "scope"}}
+		if hide {
+			keys = append(keys, [2]string{"^x", "hide"})
+		}
+		return append(keys, [2]string{"esc", "cancel"})
+	case m.vs.on && m.vs.mode != modeInsert:
+		return [][2]string{{"d", "delete"}, {"c", "change"}, {"y", "yank"}, {"esc", "normal"}}
+	}
+	keys = [][2]string{{"↑/↓", "select"}, {"enter", "accept"}, {"^r", "scope"}}
+	if hide {
+		keys = append(keys, [2]string{"^x", "hide"})
+	}
+	if m.vs.on {
+		return append(keys, [2]string{"esc", "normal"})
+	}
+	return append(keys, [2]string{"esc", "cancel"})
 }
 
 func (m *Model) helpKeys(keys [][2]string) []seg {

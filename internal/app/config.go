@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -12,27 +13,35 @@ import (
 // look to use: the default where the file is wrong, or all of it when the
 // file cannot be read.
 func loadLook() (search.Look, error) {
-	look, _, err := loadUI()
-	return look, err
+	u, err := loadUI()
+	return u.look, err
 }
 
-// loadUI is the look and whether the mouse is on, as the config file gives
-// them, with the defaults where it is wrong.
-func loadUI() (search.Look, bool, error) {
+// ui is what the config's ui gives the search.
+type ui struct {
+	look               search.Look
+	mouse, vim, normal bool
+}
+
+// loadUI is the config's ui, with the defaults where it is wrong.
+func loadUI() (ui, error) {
+	u := ui{look: search.DefaultLook, mouse: true}
 	path, err := config.Path()
 	if err != nil {
-		return search.DefaultLook, true, err
+		return u, err
 	}
 	c, err := config.Load(path)
 	if err != nil {
-		return search.DefaultLook, true, err
+		return u, err
 	}
-	mouse := c.UI.Mouse == nil || *c.UI.Mouse
-	look, err := search.LookFrom(c.UI)
-	if err != nil {
-		return look, mouse, &configError{path: path, err: err}
+	u.mouse = c.UI.Mouse == nil || *c.UI.Mouse
+	var vimErr error
+	u.vim, u.normal, vimErr = search.VimFrom(c.UI.Vim)
+	u.look, err = search.LookFrom(c.UI)
+	if err = errors.Join(err, vimErr); err != nil {
+		return u, &configError{path: path, err: err}
 	}
-	return look, mouse, nil
+	return u, nil
 }
 
 // shortConfigError is err for the search's title, which has little room:

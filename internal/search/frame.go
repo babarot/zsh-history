@@ -57,6 +57,12 @@ func (m *Model) writeScreen(b *bufio.Writer) {
 			m.asked = append(m.asked, asked{query: slices.Clone(m.query), pos: m.pos})
 		}
 	}
+	// What visual selects, on BUFFER
+	if m.vs.on && (m.vs.mode == modeVisual || m.vs.mode == modeVisualLine) {
+		if s, e := m.selection(); s < e {
+			fmt.Fprintf(b, "h\t%d\t%d\t%s\n", s, e, m.th().Visual.zle())
+		}
+	}
 	// POSTDISPLAY follows BUFFER, and each row a newline
 	pos := len(m.query)
 	for _, row := range m.layout() {

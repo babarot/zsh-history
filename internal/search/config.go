@@ -16,6 +16,24 @@ var (
 	scopeStyles = []string{"name", "tabs"}
 )
 
+// vimStarts are the modes vim mode may open in.
+var vimStarts = []string{"insert", "normal"}
+
+// VimFrom is vim mode as the config's ui.vim gives it: whether it is on,
+// and whether it opens in normal rather than insert. An unknown start is
+// an error, which names the key; the rest is still given.
+func VimFrom(v config.Vim) (on, normal bool, err error) {
+	on = v.Enabled != nil && *v.Enabled
+	switch v.Start {
+	case "", "insert":
+	case "normal":
+		normal = true
+	default:
+		err = fmt.Errorf("ui.vim.start: unknown value %q (%s)", v.Start, strings.Join(vimStarts, ", "))
+	}
+	return on, normal, err
+}
+
 // Themes are the names of the themes, sorted.
 func Themes() []string { return slices.Sorted(maps.Keys(themes)) }
 
