@@ -73,7 +73,8 @@ waitfor() {
   print -ru2 -- "no ${(q)1}; it said ${(q)buf}"
   return 1
 }
-zpty -b A env EXP=$E BIN=$BIN ZDOTDIR=$E XDG_DATA_HOME=$E/data HOME=$E TERM=xterm-256color zsh -d -i
+# The config is the home's too: a runner may set XDG_CONFIG_HOME
+zpty -b A env EXP=$E BIN=$BIN ZDOTDIR=$E XDG_DATA_HOME=$E/data XDG_CONFIG_HOME=$E/.config ZHIST_CONFIG= HOME=$E TERM=xterm-256color zsh -d -i
 waitfor "<A 1> " || exit 1
 while (( $# )); do
   zpty -n -w A "$1"
