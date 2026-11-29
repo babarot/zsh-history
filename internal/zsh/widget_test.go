@@ -167,8 +167,8 @@ func TestWidget(t *testing.T) {
 	}
 }
 
-// TestWidgetInterrupt checks ^C, which reaches the shell as SIGINT: the
-// search ends, the line comes back, and no rows are left.
+// TestWidgetInterrupt checks ^C, which comes as a key while the search is
+// open: the search ends, the line comes back, and no rows are left.
 func TestWidgetInterrupt(t *testing.T) {
 	bin := zhistBinary(t)
 	screen := typeKeys(t, bin, widgetHistory, []keys{

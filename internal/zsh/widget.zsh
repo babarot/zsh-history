@@ -187,7 +187,8 @@ _zhist_search() {
   # was handled by a trap, which zsh may run later than the loop below
   # looks, so that the search went on and took what was typed next. The
   # terminal's settings come back at the end; a shell killed meanwhile
-  # sets them anew at its next prompt. The trap stays for a SIGINT sent
+  # leaves them, for the shell that started it, or the terminal, to set
+  # anew. The trap stays for a SIGINT sent
   # from elsewhere: without one it aborts the widget before the cleanup
   # below and leaves the rows behind
   local tty=
