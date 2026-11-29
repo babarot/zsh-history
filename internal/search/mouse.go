@@ -134,7 +134,7 @@ func (m *Model) clickTitle(x int) {
 		return // cut off, or not on it
 	}
 	if m.look.Scopes != "tabs" {
-		m.key(tea.KeyPressMsg{Code: tea.KeyTab})
+		m.nextScope()
 		return
 	}
 	at := start

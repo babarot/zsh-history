@@ -80,7 +80,7 @@ type Model struct {
 
 // New is a search starting in scope with query, for a terminal of the given
 // size. in gives the candidates of each scope, newest first, as
-// history.History.In does; Tab goes through the scopes.
+// history.History.In does; ctrl+r goes through the scopes.
 func New(in func(history.Scope) []history.Command, scope history.Scope, query string, columns, lines int) *Model {
 	m := &Model{in: in, scope: scope, all: in(scope), query: []rune(query), width: columns, look: DefaultLook, now: time.Now, pressed: -1}
 	m.home, _ = os.UserHomeDir()
@@ -145,9 +145,9 @@ func (m *Model) SetNotice(s string) { m.notice = strings.Join(strings.Fields(s),
 // SetPlace says where the shell is, which the title shows for dir and repo.
 func (m *Model) SetPlace(where history.Where) { m.place = where }
 
-// OnHide makes ctrl+d hide the selected command with hide, which records it
+// OnHide makes ctrl+x hide the selected command with hide, which records it
 // and leaves it out of what in gives from then on; hidden is how many are
-// hidden already. Without it, ctrl+d does nothing.
+// hidden already. Without it, ctrl+x does nothing.
 func (m *Model) OnHide(hide func(history.Command) error, hidden int) {
 	m.hide, m.hidden = hide, hidden
 }
@@ -219,20 +219,20 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		return
 	}
 	switch k.String() {
-	case "esc", "ctrl+c", "ctrl+g", "enter", "ctrl+j", "up", "ctrl+p", "down", "ctrl+n", "pgup", "pgdown", "ctrl+d":
+	case "esc", "ctrl+c", "enter", "up", "ctrl+p", "down", "ctrl+n", "pgup", "pgdown", "ctrl+x":
 		// Keys that use the candidates see them matched to the query
 		m.match()
 	}
 	switch k.String() {
-	case "esc", "ctrl+c", "ctrl+g":
+	case "esc", "ctrl+c":
 		m.done = true
-	case "enter", "ctrl+j":
+	case "enter":
 		m.done, m.accepted = true, true
 		m.result = string(m.query)
 		if len(m.matches) > 0 {
 			m.result = m.matches[m.sel].Text
 		}
-	case "ctrl+d":
+	case "ctrl+x":
 		// The record is written here, not in a Cmd, so that the frame for
 		// this key shows the command gone
 		if m.hide == nil || len(m.matches) == 0 {
@@ -249,10 +249,9 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		m.stale = true
 		m.match()
 		m.sel = min(sel, max(0, len(m.matches)-1))
-	case "tab":
-		m.setScope(history.Scopes[(slices.Index(history.Scopes, m.scope)+1)%len(history.Scopes)])
-	case "shift+tab":
-		m.setScope(history.Scopes[(slices.Index(history.Scopes, m.scope)+len(history.Scopes)-1)%len(history.Scopes)])
+	case "ctrl+r":
+		// The key that opened the search, pressed again, as in atuin
+		m.nextScope()
 	case "up", "ctrl+p":
 		m.sel = max(0, m.sel-1)
 	case "down", "ctrl+n":
@@ -265,11 +264,18 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		m.pos = max(0, m.pos-1)
 	case "right", "ctrl+f":
 		m.pos = min(len(m.query), m.pos+1)
+	case "alt+b":
+		m.pos = wordStart(m.query, m.pos)
+	case "alt+f":
+		m.pos = wordEnd(m.query, m.pos)
+	case "alt+d":
+		m.query = slices.Delete(m.query, m.pos, wordEnd(m.query, m.pos))
+		m.filter()
 	case "home", "ctrl+a":
 		m.pos = 0
 	case "end", "ctrl+e":
 		m.pos = len(m.query)
-	case "backspace", "ctrl+h":
+	case "backspace":
 		if m.pos > 0 {
 			m.query = slices.Delete(m.query, m.pos-1, m.pos)
 			m.pos--
@@ -308,6 +314,36 @@ func (m *Model) setScope(scope history.Scope) {
 	m.scope = scope
 	m.all = m.in(scope)
 	m.filter()
+}
+
+// nextScope goes to the next scope: global, dir, repo, and round.
+func (m *Model) nextScope() {
+	m.setScope(history.Scopes[(slices.Index(history.Scopes, m.scope)+1)%len(history.Scopes)])
+}
+
+// isWordRune is what readline's words are made of: letters and digits.
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// wordStart is where the word before pos starts, as readline's alt+b goes.
+func wordStart(q []rune, pos int) int {
+	for pos > 0 && !isWordRune(q[pos-1]) {
+		pos--
+	}
+	for pos > 0 && isWordRune(q[pos-1]) {
+		pos--
+	}
+	return pos
+}
+
+// wordEnd is where the word at or after pos ends, as readline's alt+f goes.
+func wordEnd(q []rune, pos int) int {
+	for pos < len(q) && !isWordRune(q[pos]) {
+		pos++
+	}
+	for pos < len(q) && isWordRune(q[pos]) {
+		pos++
+	}
+	return pos
 }
 
 // insert puts text into the query at the cursor. Control characters, which

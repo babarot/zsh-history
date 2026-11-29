@@ -41,7 +41,7 @@ func TestSearchWithoutZLE(t *testing.T) {
 	}
 }
 
-// TestSearchScopes checks that Tab narrows to the directory zhist runs in,
+// TestSearchScopes checks that ctrl+r narrows to the directory zhist runs in,
 // which is the shell's, and then to the repository the shell passes.
 func TestSearchScopes(t *testing.T) {
 	here := t.TempDir()
@@ -51,8 +51,8 @@ func TestSearchScopes(t *testing.T) {
 	t.Setenv(EnvRepo, "github.com/x/r")
 	for _, tt := range []struct{ keys, want string }{
 		{"\r", "make"},
-		{"\t\r", "pwd"},
-		{"\t\t\r", "ls"},
+		{"\x12\r", "pwd"},
+		{"\x12\x12\r", "ls"},
 	} {
 		in := "1 " + hex.EncodeToString([]byte(tt.keys)) + "\n"
 		var out, errOut bytes.Buffer
@@ -65,11 +65,11 @@ func TestSearchScopes(t *testing.T) {
 	}
 }
 
-// TestSearchHide hides a command with ctrl+d: it is recorded, and left out
+// TestSearchHide hides a command with ctrl+x: it is recorded, and left out
 // of the next list.
 func TestSearchHide(t *testing.T) {
 	setup(t, testHistfile, recs())
-	in := "1 " + hex.EncodeToString([]byte("\x04")) + "\n"
+	in := "1 " + hex.EncodeToString([]byte("\x18")) + "\n"
 	var out, errOut bytes.Buffer
 	if code := Run([]string{"search", "--zle"}, strings.NewReader(in), &out, &errOut); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut.String())

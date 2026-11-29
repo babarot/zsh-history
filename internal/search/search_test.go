@@ -154,7 +154,7 @@ func TestFirstFrame(t *testing.T) {
 	if selected(got.rows) != "git status" {
 		t.Errorf("the first is not selected: %q", got.rows[1])
 	}
-	if help := got.rows[len(got.rows)-1]; !strings.HasPrefix(help, "  ↑/↓ select • enter accept • tab scope • esc cancel ") || !strings.HasSuffix(help, "1/5") {
+	if help := got.rows[len(got.rows)-1]; !strings.HasPrefix(help, "  ↑/↓ select • enter accept • ^r scope • esc cancel ") || !strings.HasSuffix(help, "1/5") {
 		t.Errorf("help %q", help)
 	}
 	// Rows up to the height, so that the help stays where it is
@@ -199,7 +199,7 @@ func TestAccept(t *testing.T) {
 }
 
 func TestCancel(t *testing.T) {
-	for _, key := range []string{"\x1b", "\x03", "\x07"} {
+	for _, key := range []string{"\x1b", "\x03"} {
 		f := run(t, New(Of(commands), history.Global, "git", 80, 30), "x", key, "never read")
 		if len(f) != 3 || f[2].end != "x" {
 			t.Errorf("%q: frames %+v", key, f)
@@ -219,7 +219,6 @@ func TestEditing(t *testing.T) {
 		name, start, keys, query, cursor string
 	}{
 		{"backspace", "gitx", "\x7f", "git", "3"},
-		{"ctrl+h", "gitx", "\x08", "git", "3"},
 		{"left and insert", "gt", "\x1b[Di", "git", "2"},
 		{"ctrl+a and insert", "it", "\x01g", "git", "1"},
 		{"ctrl+e", "git", "\x01\x05", "git", "3"},
@@ -231,6 +230,14 @@ func TestEditing(t *testing.T) {
 		{"multibyte", "echo 日本", "語", "echo 日本語", "8"},
 		{"paste with a newline", "", "\x1b[200~git\nlog\x1b[201~", "git log", "7"},
 		{"tab in a paste", "", "\x1b[200~a\tb\x1b[201~", "a b", "3"},
+		{"alt+b", "git log --one", "\x1bb", "git log --one", "10"},
+		{"alt+b twice", "git log --one", "\x1bb\x1bb", "git log --one", "4"},
+		{"alt+f", "git log --one", "\x01\x1bf", "git log --one", "3"},
+		{"alt+f over a dash", "git log --one", "\x01\x1bf\x1bf\x1bf", "git log --one", "13"},
+		{"alt+d", "git log --one", "\x01\x1bd", " log --one", "0"},
+		{"alt+d from a space", "git log --one", "\x01\x1bf\x1bd", "git --one", "3"},
+		// Keys given up: none edits the query
+		{"ctrl+h, ctrl+d, tab", "git", "\x08\x01\x04\t", "git", "0"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := run(t, New(Of(commands), history.Global, tt.start, 80, 30), tt.keys)
@@ -430,7 +437,7 @@ func TestScope(t *testing.T) {
 		history.Repo:   {{Text: "git status", InScope: true}, {Text: "make test", InScope: true}, {Text: "ls"}},
 	}
 	in := func(s history.Scope) []history.Command { return lists[s] }
-	f := run(t, New(in, history.Global, "", 80, 30), "\t", "s", "\t", "\t", "\x1b[Z")
+	f := run(t, New(in, history.Global, "", 80, 30), "\x12", "s", "\x12", "\x12", "\t", "\x1b[Z")
 	for i, want := range []struct {
 		scope string
 		rows  []string
@@ -441,8 +448,9 @@ func TestScope(t *testing.T) {
 		{"dir", []string{"make test", "ls"}},
 		{"repo", []string{"git status", "make test", "ls"}},
 		{"global", []string{"git status", "make test", "ls"}},
-		// shift+tab goes back
-		{"repo", []string{"git status", "make test", "ls"}},
+		// Tab and shift+Tab do nothing now
+		{"global", []string{"git status", "make test", "ls"}},
+		{"global", []string{"git status", "make test", "ls"}},
 	} {
 		if !strings.HasSuffix(f[i].rows[0], "scope: "+want.scope) {
 			t.Errorf("frame %d title %q, want scope %s", i, f[i].rows[0], want.scope)
@@ -455,7 +463,7 @@ func TestScope(t *testing.T) {
 		t.Errorf("query %q after the scopes changed", f[5].query)
 	}
 	// Enter takes the selected one of the scope
-	f = run(t, New(in, history.Global, "", 80, 30), "\t\r")
+	f = run(t, New(in, history.Global, "", 80, 30), "\x12\r")
 	if f[1].result != "make test" {
 		t.Errorf("accepted %q in dir", f[1].result)
 	}
@@ -476,7 +484,7 @@ func TestHideKey(t *testing.T) {
 		return nil
 	}, 4)
 	// Down to b, hide it: the selection stays at that place, now c; c fails
-	f := run(t, m, "\x1b[B", "\x04", "\x04")
+	f := run(t, m, "\x1b[B", "\x18", "\x18")
 	if g := texts(f[2].rows); strings.Join(g, "|") != "a|c" || !strings.HasPrefix(f[2].rows[2], "▎") {
 		t.Errorf("after hiding: %q", f[2].rows)
 	}
@@ -486,12 +494,12 @@ func TestHideKey(t *testing.T) {
 	if !strings.Contains(f[3].rows[0], "not hidden: locked") || len(texts(f[3].rows)) != 2 {
 		t.Errorf("a failed hide: %q", f[3].rows)
 	}
-	if !strings.Contains(f[0].rows[len(f[0].rows)-1], "^d hide") {
+	if !strings.Contains(f[0].rows[len(f[0].rows)-1], "^x hide") {
 		t.Errorf("help %q", f[0].rows[len(f[0].rows)-1])
 	}
-	// Without OnHide, ctrl+d does nothing
-	if f := run(t, New(Of(list), history.Global, "", 80, 30), "\x04"); len(texts(f[1].rows)) != 3 {
-		t.Errorf("ctrl+d hid without OnHide: %q", f[1].rows)
+	// Without OnHide, ctrl+x does nothing
+	if f := run(t, New(Of(list), history.Global, "", 80, 30), "\x18"); len(texts(f[1].rows)) != 3 {
+		t.Errorf("ctrl+x hid without OnHide: %q", f[1].rows)
 	}
 }
 
@@ -530,5 +538,15 @@ func TestNoticeLeavesScope(t *testing.T) {
 	title := run(t, m)[0].rows[0]
 	if !strings.HasSuffix(title, "scope: global") || !strings.Contains(title, "config.yaml: ui.theme") || !strings.Contains(title, "…") {
 		t.Errorf("%q", title)
+	}
+}
+
+func TestKeysGivenUp(t *testing.T) {
+	// ctrl+j no longer accepts, nor ctrl+g cancels
+	for _, key := range []string{"\x0a", "\x07"} {
+		f := run(t, New(Of(commands), history.Global, "git", 80, 30), key)
+		if f[1].end != "" {
+			t.Errorf("%q ended the search: %+v", key, f[1])
+		}
 	}
 }

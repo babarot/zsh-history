@@ -2,7 +2,7 @@
 
 Search your zsh history in place, on the command line, and narrow it down to the commands you ran in the directory or the git repository you are in.
 
-Press `^R`, and the history opens under your prompt, newest first. Type words to keep the commands holding them all; Tab narrows to the commands run where you are:
+Press `^R`, and the history opens under your prompt, newest first. Type words to keep the commands holding them all; `^R` again narrows to the commands run where you are:
 
 - `global`: every command in `$HISTFILE`, the last run first
 - `dir`: those run in this directory, the last one first
@@ -52,11 +52,13 @@ zhist needs zsh to save each command as it runs, which `setopt share_history`, `
 |---|---|
 | typing, paste | narrow by words; a word with upper case matches case |
 | `↑` `↓`, `^P` `^N` | select |
+| `PageUp` `PageDown` | select a page up or down |
 | `Enter` | put the command on the line, without running it |
-| `Tab`, `shift+Tab` | go through `global`, `dir` and `repo` |
-| `^D` | hide the command from the search, for good |
-| `Esc`, `^G`, `^C` | give the line back as it was |
-| `^A` `^E` `^W` `^U` `^K` | edit the query |
+| `^R` | go through `global`, `dir` and `repo`: the key that opened the search, again |
+| `^X` | hide the command from the search, for good |
+| `Esc`, `^C` | give the line back as it was |
+| `←` `→` `^B` `^F`, `alt+b` `alt+f`, `Home` `End` `^A` `^E` | move in the query by a character, a word, or to an end |
+| `Backspace` `Delete`, `^W` `alt+d`, `^U` `^K` | delete a character, a word, or to an end |
 
 With the mouse, a click selects a command and a click on the selected one puts it on the line; the wheel moves the selection, a click on the scope changes it, and a click on the row that says how many more pages there. While the search is open the terminal sends the mouse to it, so selecting text takes the key your terminal uses to get past that, often shift or option.
 

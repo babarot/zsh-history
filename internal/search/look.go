@@ -545,9 +545,9 @@ func (m *Model) command(text string, dimmed bool, on func(style) style) []seg {
 }
 
 func (m *Model) help(w int) []seg {
-	keys := [][2]string{{"↑/↓", "select"}, {"enter", "accept"}, {"tab", "scope"}}
+	keys := [][2]string{{"↑/↓", "select"}, {"enter", "accept"}, {"^r", "scope"}}
 	if m.hide != nil {
-		keys = append(keys, [2]string{"^d", "hide"})
+		keys = append(keys, [2]string{"^x", "hide"})
 	}
 	keys = append(keys, [2]string{"esc", "cancel"})
 	pos := "0/0"

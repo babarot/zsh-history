@@ -154,7 +154,7 @@ func TestWidget(t *testing.T) {
 		{"typed at once", []keys{{"\x12got 41\r\r", "<A 2> "}}, "got-41\n"},
 		{"starts from the line", []keys{{"print oth", "oth"}, {"\x12", "scope: global"}, {"\r\r", "<A 2> "}}, "other-42\n"},
 		{"escape gives the line back", []keys{{"print kept-3 >>$EXP/ran", "kept"}, {"\x12", "scope: global"}, {"got\x1b", "sleep 0.3"}, {"\r", "<A 2> "}}, "kept-3\n"},
-		{"ctrl+g gives the line back", []keys{{"print kept-4 >>$EXP/ran", "kept"}, {"\x12", "scope: global"}, {"\x07\r", "<A 2> "}}, "kept-4\n"},
+		{"ctrl+c gives the line back", []keys{{"print kept-4 >>$EXP/ran", "kept"}, {"\x12", "scope: global"}, {"\x03", "sleep 0.3"}, {"\r", "<A 2> "}}, "kept-4\n"},
 		// Keys after Enter are ZLE's: they edit the accepted line
 		{"typed after accept", []keys{{"\x12", "scope: global"}, {"\r; print tail >>$EXP/ran\r", "<A 2> "}}, "日本語-2\ntail\n"},
 		{"paste", []keys{{"\x12", "scope: global"}, {"\x1b[200~oth\x1b[201~\r\r", "<A 2> "}}, "other-42\n"},
@@ -323,7 +323,7 @@ func TestWidgetStopsMidFrame(t *testing.T) {
 // of the line: after it is canceled, what is typed goes there.
 func TestWidgetCancelKeepsCursor(t *testing.T) {
 	bin := zhistBinary(t)
-	for _, cancel := range []string{"\x1b", "\x07"} {
+	for _, cancel := range []string{"\x1b", "\x03"} {
 		ran := typeKeys(t, bin, widgetHistory, []keys{
 			{" >>$EXP/ran", "ran"},
 			{"\x01\x12", "scope: global"},
