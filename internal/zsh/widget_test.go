@@ -167,8 +167,8 @@ func TestWidget(t *testing.T) {
 	}
 }
 
-// TestWidgetInterrupt checks ^C, which reaches the shell as SIGINT: the
-// search ends, the line comes back, and no rows are left.
+// TestWidgetInterrupt checks ^C, which comes as a key while the search is
+// open: the search ends, the line comes back, and no rows are left.
 func TestWidgetInterrupt(t *testing.T) {
 	bin := zhistBinary(t)
 	screen := typeKeys(t, bin, widgetHistory, []keys{
@@ -437,6 +437,40 @@ func TestWidgetTick(t *testing.T) {
 		{"print ticked >>$EXP/ran\r", "<A 2> "},
 	})
 	if ran != "ticked\n" {
+		t.Errorf("ran %q", ran)
+	}
+}
+
+// TestWidgetRestoresSignalKeys checks that the terminal's signal keys,
+// off while the search is open so that ^C comes as a key, are back after
+// it: ^C at the prompt then throws the line away, as zsh does on SIGINT.
+func TestWidgetRestoresSignalKeys(t *testing.T) {
+	bin := zhistBinary(t)
+	for _, end := range []string{"\x1b", "\x03", "\r"} {
+		ran := typeKeys(t, bin, widgetHistory, []keys{
+			{"\x12", "scope: global"},
+			{end, "sleep 0.3"},
+			{"\x15print bad >>$EXP/ran", "bad"},
+			{"\x03", "<A 2> "},
+			{"print good >>$EXP/ran\r", "<A 3> "},
+		})
+		if ran != "good\n" {
+			t.Errorf("%q: ran %q", end, ran)
+		}
+	}
+}
+
+// TestWidgetCancelThenType sends ^C and what is typed next in one write, as
+// a slow shell finds them: with ^C a key, the next keys come after it and
+// go to the line, none to the search.
+func TestWidgetCancelThenType(t *testing.T) {
+	bin := zhistBinary(t)
+	ran := typeKeys(t, bin, widgetHistory, []keys{
+		{" >>$EXP/ran", "ran"},
+		{"\x01\x12", "scope: global"},
+		{"\x03print kept-9\r", "<A 2> "},
+	})
+	if ran != "kept-9\n" {
 		t.Errorf("ran %q", ran)
 	}
 }
