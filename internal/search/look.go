@@ -244,15 +244,14 @@ func (m *Model) titlePlace() []seg {
 func (m *Model) scopesOnly() []seg {
 	var right []seg
 	if m.showScopes() {
-		// The three, the one in use set off as visual sets off a selection
+		// The three, the one in use on the selected row's background
 		for i, s := range history.Scopes {
 			if i > 0 {
 				right = append(right, seg{"│", fg(m.th().Rule)})
 			}
 			st := fg(m.th().Dim)
 			if s == m.scope {
-				st = m.th().Visual
-				st.bold = true
+				st = style{fg: m.th().Scope, bg: m.th().CursorRow, bold: true}
 			}
 			right = append(right, seg{" " + s.String() + " ", st})
 		}

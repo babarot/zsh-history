@@ -556,14 +556,14 @@ func TestKeysGivenUp(t *testing.T) {
 }
 
 // scopeOf is the scope a frame's title shows: after "scope: ", or among
-// the three, the one in the theme's visual colors.
+// the three, the one on the selected row's background.
 func scopeOf(f frame) string {
 	title := f.rows[0]
 	if _, name, ok := strings.Cut(title, "scope: "); ok {
 		return name
 	}
 	start := len([]rune(f.query)) + 1
-	visual := themes[DefaultLook.Theme].Visual.bg
+	visual := themes[DefaultLook.Theme].CursorRow
 	for _, h := range f.hl {
 		var a, b int
 		var st string
