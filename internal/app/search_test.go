@@ -41,7 +41,7 @@ func TestSearchWithoutZLE(t *testing.T) {
 	}
 }
 
-// TestSearchScopes checks that Tab narrows to the directory zhist runs in,
+// TestSearchScopes checks that ctrl+r narrows to the directory zhist runs in,
 // which is the shell's, and then to the repository the shell passes.
 func TestSearchScopes(t *testing.T) {
 	here := t.TempDir()
@@ -65,7 +65,7 @@ func TestSearchScopes(t *testing.T) {
 	}
 }
 
-// TestSearchHide hides a command with ctrl+d: it is recorded, and left out
+// TestSearchHide hides a command with ctrl+x: it is recorded, and left out
 // of the next list.
 func TestSearchHide(t *testing.T) {
 	setup(t, testHistfile, recs())

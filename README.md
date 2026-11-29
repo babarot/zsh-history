@@ -2,7 +2,7 @@
 
 Search your zsh history in place, on the command line, and narrow it down to the commands you ran in the directory or the git repository you are in.
 
-Press `^R`, and the history opens under your prompt, newest first. Type words to keep the commands holding them all; Tab narrows to the commands run where you are:
+Press `^R`, and the history opens under your prompt, newest first. Type words to keep the commands holding them all; `^R` again narrows to the commands run where you are:
 
 - `global`: every command in `$HISTFILE`, the last run first
 - `dir`: those run in this directory, the last one first

@@ -26,7 +26,7 @@ const (
 	Repo
 )
 
-// Scopes are the scopes in the order Tab goes through them.
+// Scopes are the scopes in the order ctrl+r goes through them.
 var Scopes = []Scope{Global, Dir, Repo}
 
 func (s Scope) String() string {

@@ -497,9 +497,9 @@ func TestHideKey(t *testing.T) {
 	if !strings.Contains(f[0].rows[len(f[0].rows)-1], "^x hide") {
 		t.Errorf("help %q", f[0].rows[len(f[0].rows)-1])
 	}
-	// Without OnHide, ctrl+d does nothing
+	// Without OnHide, ctrl+x does nothing
 	if f := run(t, New(Of(list), history.Global, "", 80, 30), "\x18"); len(texts(f[1].rows)) != 3 {
-		t.Errorf("ctrl+d hid without OnHide: %q", f[1].rows)
+		t.Errorf("ctrl+x hid without OnHide: %q", f[1].rows)
 	}
 }
 

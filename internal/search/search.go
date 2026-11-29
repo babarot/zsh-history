@@ -80,7 +80,7 @@ type Model struct {
 
 // New is a search starting in scope with query, for a terminal of the given
 // size. in gives the candidates of each scope, newest first, as
-// history.History.In does; Tab goes through the scopes.
+// history.History.In does; ctrl+r goes through the scopes.
 func New(in func(history.Scope) []history.Command, scope history.Scope, query string, columns, lines int) *Model {
 	m := &Model{in: in, scope: scope, all: in(scope), query: []rune(query), width: columns, look: DefaultLook, now: time.Now, pressed: -1}
 	m.home, _ = os.UserHomeDir()
