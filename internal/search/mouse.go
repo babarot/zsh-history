@@ -130,7 +130,8 @@ func (m *Model) mouseEvent(msg tea.Msg) {
 // next one, or with the three shown, to the one clicked.
 func (m *Model) clickTitle(x int) {
 	w := max(1, m.width) - 2
-	right := m.titleRightIn(w)
+	// The mode before the scope, when it shows there, is not the scope
+	right := m.titleRightIn(w)[len(m.titlePrefix()):]
 	start := w - width(right)
 	if x < start || x >= w || width(m.titleLeft())+2 > start {
 		return // cut off, or not on it

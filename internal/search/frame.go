@@ -26,6 +26,9 @@ import (
 //	                         is, and send the answer as keys
 //	t <ms>                   if no key comes within ms, send a tick: what
 //	                         the frame shows changes with time then
+//	k <n>                    the cursor's shape for vim mode's mode, as
+//	                         DECSCUSR's parameter: 2 block, 4 underline,
+//	                         6 bar; without it the terminal's own
 //	r <command>              accepted: the last frame
 //	x                        canceled: the last frame
 func (m *Model) WriteFrame(w io.Writer, n int) error {
@@ -46,6 +49,9 @@ func (m *Model) WriteFrame(w io.Writer, n int) error {
 
 func (m *Model) writeScreen(b *bufio.Writer) {
 	fmt.Fprintf(b, "q\t%s\nc\t%d\n", records.Escape(string(m.query)), m.pos)
+	if n := m.cursorShape(); n != 0 {
+		fmt.Fprintf(b, "k\t%d\n", n)
+	}
 	if left := m.flashUntil.Sub(m.now()); left > 0 && m.look.Scopes == "menu" {
 		fmt.Fprintf(b, "t\t%d\n", left.Milliseconds()+1)
 	}
@@ -83,4 +89,26 @@ func (m *Model) writeScreen(b *bufio.Writer) {
 		}
 		fmt.Fprintf(b, "p\t%s\n", records.Escape(text.String()))
 	}
+}
+
+// cursorShape is the cursor's shape for vim mode's mode, as DECSCUSR's
+// parameter, steady rather than blinking; 0 for the terminal's own, without
+// vim mode or with keep.
+func (m *Model) cursorShape() int {
+	if !m.vs.on {
+		return 0
+	}
+	shape := m.vimLook.NormalCursor
+	if m.vs.mode == modeInsert {
+		shape = m.vimLook.InsertCursor
+	}
+	switch shape {
+	case "block":
+		return 2
+	case "underline":
+		return 4
+	case "bar":
+		return 6
+	}
+	return 0
 }

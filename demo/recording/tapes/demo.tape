@@ -1,8 +1,9 @@
 # The demo in the README: narrow the history by words, look through it,
-# change the scope to the repository, and put a command on the line.
+# change the scope to the repository, and put a command on the line. It
+# runs in a frontend repository, where pnpm narrows to its scripts.
 #
 # Run with: mise run demo
-# zsh runs zhist for real, in a made-up home (demo/recording) with three
+# zsh runs zhist for real, in a made-up home (demo/recording) with six
 # weeks of history and the records zhist would have made.
 
 Output demo.mp4
@@ -23,40 +24,43 @@ Hide
 Type "/data/.bin/home /tmp/demo /data/.bin/zhist && exec env HOME=/tmp/demo ZDOTDIR=/tmp/demo COLORTERM=truecolor TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8 zsh -i"
 Enter
 Sleep 1.5s
+Type " cd ../web"
+Enter
+Sleep 500ms
 Ctrl+L
 Sleep 500ms
 Show
 
-Sleep 800ms
+Sleep 640ms
 # Words narrow the history, newest first, with when and where each ran
-Type "git"
-Sleep 400ms
+Type "pnpm"
+Sleep 320ms
 Ctrl+R
-Sleep 2.5s
+Sleep 2s
 Down
-Sleep 700ms
+Sleep 560ms
 Down
-Sleep 700ms
+Sleep 560ms
 Down
-Sleep 1.2s
+Sleep 960ms
 
 # Another word: commands holding both
-Type " log"
-Sleep 2s
-Backspace 4
-Sleep 1s
+Type " test"
+Sleep 1.6s
+Backspace 5
+Sleep 800ms
 
 # ^R again shows the scopes; while they show, it goes to the next
 Ctrl+R
+Sleep 960ms
+Ctrl+R
 Sleep 1.2s
 Ctrl+R
-Sleep 1.5s
-Ctrl+R
-Sleep 2.5s
+Sleep 2s
 # repo holds what ran in the repository's worktrees too
-Down@250ms 5
-Sleep 1.5s
+Down@200ms 5
+Sleep 1.2s
 
 # Enter puts the command on the line, without running it
 Enter
-Sleep 2.5s
+Sleep 2s

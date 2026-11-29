@@ -130,13 +130,23 @@ func TestVimList(t *testing.T) {
 	}
 }
 
+// shownMode is the mode the help row shows, as the default look writes
+// it: vim: normal; "" for none.
+func shownMode(rows []string) string {
+	help := rows[len(rows)-1]
+	for _, mode := range []string{"visual line", "visual", "normal", "insert"} {
+		if strings.Contains(help, "vim: "+mode+" ") {
+			return mode
+		}
+	}
+	return ""
+}
+
 func TestVimModes(t *testing.T) {
-	f := vimRun(t, "git", "\x1b", "v", "\x1b", "i")
-	for i, want := range []string{"", "NORMAL", "VISUAL", "NORMAL", ""} {
-		title := f[i].rows[0]
-		has := strings.Contains(title, "NORMAL") || strings.Contains(title, "VISUAL")
-		if want == "" && has || want != "" && !strings.Contains(title, want) {
-			t.Errorf("frame %d title %q, want %q", i, title, want)
+	f := vimRun(t, "git", "\x1b", "v", "\x1b", "i", "\x1b", "V")
+	for i, want := range []string{"insert", "normal", "visual", "normal", "insert", "normal", "visual line"} {
+		if got := shownMode(f[i].rows); got != want {
+			t.Errorf("frame %d shows %q, want %q: %q", i, got, want, f[i].rows[len(f[i].rows)-1])
 		}
 	}
 	if help := f[1].rows[len(f[1].rows)-1]; !strings.Contains(help, "j/k select") || !strings.Contains(help, "i insert") {
@@ -221,8 +231,8 @@ func TestVimRepeatSkipsListKeysInVisual(t *testing.T) {
 
 func TestVimFailedRepeatEndsInNormal(t *testing.T) {
 	f := vimRun(t, "aj bc", splitKeys("\x1b0vfjcd.\x1b0.")...)
-	if title := f[len(f)-1].rows[0]; !strings.Contains(title, "NORMAL") {
-		t.Errorf("title %q", title)
+	if last := f[len(f)-1]; shownMode(last.rows) != "normal" {
+		t.Errorf("help %q", last.rows[len(last.rows)-1])
 	}
 }
 
@@ -271,8 +281,8 @@ func TestVimStartsInNormal(t *testing.T) {
 	m := New(Of(commands), history.Global, "git log", 80, 30)
 	m.SetVim(true, true)
 	f := run(t, m, "j", "0", "x")
-	if !strings.Contains(f[0].rows[0], "NORMAL") || f[0].cursor != "6" {
-		t.Errorf("first frame: title %q cursor %s", f[0].rows[0], f[0].cursor)
+	if shownMode(f[0].rows) != "normal" || f[0].cursor != "6" {
+		t.Errorf("first frame: help %q cursor %s", f[0].rows[len(f[0].rows)-1], f[0].cursor)
 	}
 	if got := selected(f[1].rows); got != "git log --oneline" {
 		t.Errorf("j selects %q", got)
@@ -283,14 +293,169 @@ func TestVimStartsInNormal(t *testing.T) {
 }
 
 func TestVimFrom(t *testing.T) {
-	yes := true
-	if on, normal, err := VimFrom(config.Vim{Enabled: &yes, Start: "normal"}); !on || !normal || err != nil {
-		t.Errorf("normal: %v %v %v", on, normal, err)
+	yes, no := true, false
+	if on, normal, look, err := VimFrom(config.Vim{Enabled: &yes, Start: "normal"}); !on || !normal || look != DefaultVimLook || err != nil {
+		t.Errorf("normal: %v %v %+v %v", on, normal, look, err)
 	}
-	if on, normal, err := VimFrom(config.Vim{}); on || normal || err != nil {
-		t.Errorf("none: %v %v %v", on, normal, err)
+	if on, normal, look, err := VimFrom(config.Vim{}); on || normal || look != DefaultVimLook || err != nil {
+		t.Errorf("none: %v %v %+v %v", on, normal, look, err)
 	}
-	if _, _, err := VimFrom(config.Vim{Start: "visual"}); err == nil || !strings.Contains(err.Error(), `controls.vim.start: unknown value "visual" (insert, normal)`) {
+	if _, _, _, err := VimFrom(config.Vim{Start: "visual"}); err == nil || !strings.Contains(err.Error(), `controls.vim.start: unknown value "visual" (insert, normal)`) {
 		t.Errorf("unknown: %v", err)
+	}
+	// What is set is taken; what is unknown keeps the default and is said
+	_, _, look, err := VimFrom(config.Vim{
+		Indicator:   config.Indicator{Style: "badge", ShowInsert: &no, Place: "bottom", Color: "fixed"},
+		CursorStyle: config.CursorStyle{Insert: "keep", Normal: "beam"},
+	})
+	want := VimLook{Style: "badge", ShowInsert: false, Place: "help", Color: "fixed", InsertCursor: "keep", NormalCursor: "block"}
+	if look != want {
+		t.Errorf("look %+v, want %+v", look, want)
+	}
+	for _, msg := range []string{
+		`controls.vim.indicator.place: unknown value "bottom" (title, scope, help)`,
+		`controls.vim.cursor_style.normal: unknown value "beam" (keep, block, bar, underline)`,
+	} {
+		if err == nil || !strings.Contains(err.Error(), msg) {
+			t.Errorf("error %v, want %s", err, msg)
+		}
+	}
+}
+
+// indicatorModel is a model in vim mode, opening in normal or insert, with
+// the look l.
+func indicatorModel(l VimLook, normal bool, width int) *Model {
+	m := New(Of(commands), history.Repo, "", width, 30)
+	m.SetVim(true, normal)
+	m.SetVimLook(l)
+	return m
+}
+
+func TestVimIndicator(t *testing.T) {
+	d := DefaultVimLook
+	with := func(f func(*VimLook)) VimLook { l := d; f(&l); return l }
+	for _, tt := range []struct {
+		name   string
+		look   VimLook
+		normal bool
+		title  string // in the title; "" for nothing of the mode there
+		help   string // in the help row
+	}{
+		{"default insert", d, false, "", "  vim: insert  ↑/↓ select"},
+		{"default normal", d, true, "", "  vim: normal  j/k select"},
+		{"insert hidden", with(func(l *VimLook) { l.ShowInsert = false }), false, "", "  ↑/↓ select"},
+		{"text in the title", with(func(l *VimLook) { l.Style, l.Place = "text", "title" }), true, "of 5  NORMAL", "  j/k select"},
+		{"statusline", with(func(l *VimLook) { l.Style = "statusline" }), true, "", "  -- NORMAL --  j/k select"},
+		{"badge before the scope", with(func(l *VimLook) { l.Style, l.Place = "badge", "scope" }), false, " INSERT   no repository  scope: repo", "  ↑/↓ select"},
+	} {
+		f := run(t, indicatorModel(tt.look, tt.normal, 90))
+		title, help := f[0].rows[0], f[0].rows[len(f[0].rows)-1]
+		if tt.title != "" && !strings.Contains(title, tt.title) {
+			t.Errorf("%s: title %q, want %q", tt.name, title, tt.title)
+		}
+		for _, mode := range []string{"INSERT", "NORMAL", "insert", "normal"} {
+			if tt.title == "" && strings.Contains(title, mode) {
+				t.Errorf("%s: title %q shows the mode", tt.name, title)
+			}
+		}
+		if !strings.HasPrefix(help, tt.help) {
+			t.Errorf("%s: help %q, want %q", tt.name, help, tt.help)
+		}
+	}
+	// No mode without vim mode
+	m := New(Of(commands), history.Repo, "", 90, 30)
+	if f := run(t, m); strings.Contains(f[0].rows[len(f[0].rows)-1], "vim:") {
+		t.Errorf("no vim: %q", f[0].rows[len(f[0].rows)-1])
+	}
+}
+
+func TestVimIndicatorColors(t *testing.T) {
+	th := themes[DefaultLook.Theme]
+	for _, tt := range []struct {
+		color string
+		keys  []string
+		want  string
+	}{
+		{"per_mode", nil, th.ModeInsert},
+		{"per_mode", []string{"\x1b"}, th.ModeNormal},
+		{"per_mode", []string{"\x1b", "v"}, th.ModeVisual},
+		{"fixed", nil, th.Scope},
+		{"fixed", []string{"\x1b"}, th.Scope},
+	} {
+		l := DefaultVimLook
+		l.Color = tt.color
+		m := indicatorModel(l, false, 90)
+		run(t, m, tt.keys...)
+		if ind := m.indicator("help"); len(ind) != 2 || ind[1].st.fg != tt.want || !ind[1].st.bold {
+			t.Errorf("%s after %q: %+v, want %s", tt.color, tt.keys, ind, tt.want)
+		}
+	}
+	// A badge is the mode's color behind the theme's dark text
+	l := DefaultVimLook
+	l.Style = "badge"
+	if ind := indicatorModel(l, true, 90).indicator("help"); len(ind) != 1 || ind[0].st.bg != th.ModeNormal || ind[0].st.fg != th.Visual.fg {
+		t.Errorf("badge: %+v", ind)
+	}
+}
+
+func TestVimIndicatorFits(t *testing.T) {
+	// Every row stays in the width, for every style and place, in every
+	// mode, the three scopes shown or not
+	for _, style := range indicatorStyles {
+		for _, place := range indicatorPlaces {
+			for _, width := range []int{30, 50, 90} {
+				l := DefaultVimLook
+				l.Style, l.Place = style, place
+				m := indicatorModel(l, false, width)
+				for _, keys := range [][]string{nil, {"\x1b"}, {"V"}, {"\x12"}} {
+					for _, f := range run(t, m, keys...) {
+						for _, row := range f.rows {
+							if n := cells(row); n > width-2 {
+								t.Errorf("%s %s %d: %d columns: %q", style, place, width, n, row)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestVimIndicatorScopeClick(t *testing.T) {
+	// A click on the mode before the scope does not change the scope
+	l := DefaultVimLook
+	l.Style, l.Place = "badge", "scope"
+	m := indicatorModel(l, true, 90)
+	run(t, m)
+	right := m.titleRightIn(88)
+	start := 88 - width(right)
+	m.clickTitle(start + 1)
+	if m.showScopes() || m.scope != history.Repo {
+		t.Errorf("click on the mode: scope %v, shown %v", m.scope, m.showScopes())
+	}
+	m.clickTitle(87)
+	if !m.showScopes() {
+		t.Errorf("click on the scope did not show the scopes")
+	}
+}
+
+func TestVimCursorShape(t *testing.T) {
+	// Insert's shape, then normal's, which visual shares, then insert's
+	f := vimRun(t, "git", "\x1b", "v", "\x1b", "i")
+	for i, want := range []string{"6", "2", "2", "2", "6"} {
+		if f[i].shape != want {
+			t.Errorf("frame %d shape %q, want %q", i, f[i].shape, want)
+		}
+	}
+	// keep asks for none; underline is 4
+	l := DefaultVimLook
+	l.InsertCursor, l.NormalCursor = "keep", "underline"
+	f = run(t, indicatorModel(l, false, 90), "\x1b")
+	if f[0].shape != "" || f[1].shape != "4" {
+		t.Errorf("keep, underline: %q %q", f[0].shape, f[1].shape)
+	}
+	// Without vim mode, none
+	if f := run(t, New(Of(commands), history.Global, "", 90, 30)); f[0].shape != "" {
+		t.Errorf("no vim: %q", f[0].shape)
 	}
 }

@@ -24,6 +24,14 @@ func TestLoad(t *testing.T) {
 	if c.UI.Theme != "nord" || c.UI.Columns == nil || len(*c.UI.Columns) != 0 || c.UI.DayHeadings == nil || *c.UI.DayHeadings || c.UI.CursorRow != nil || c.Controls.Mouse == nil || *c.Controls.Mouse || c.Controls.Vim.Enabled == nil || !*c.Controls.Vim.Enabled || c.Controls.Vim.Start != "normal" || c.Controls.Keys["hide"][0] != "ctrl+d" {
 		t.Errorf("%+v", c.UI)
 	}
+	// How vim mode's mode shows, and the cursor
+	c, err = Load(write(t, "controls:\n  vim:\n    indicator:\n      style: badge\n      show_insert: false\n      place: title\n      color: fixed\n    cursor_style:\n      insert: keep\n      normal: underline\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i, cs := c.Controls.Vim.Indicator, c.Controls.Vim.CursorStyle; i.Style != "badge" || i.ShowInsert == nil || *i.ShowInsert || i.Place != "title" || i.Color != "fixed" || cs.Insert != "keep" || cs.Normal != "underline" {
+		t.Errorf("%+v %+v", i, cs)
+	}
 	// Not there: the defaults
 	if c, err := Load(filepath.Join(t.TempDir(), "none.yaml")); err != nil || c.UI.Theme != "" {
 		t.Errorf("missing file: %+v %v", c, err)
@@ -41,6 +49,9 @@ func TestLoadErrors(t *testing.T) {
 		{"ui:\n  day_headings: maybe\n", "[2:"},       // wrong type
 		{"ui:\n  columns: place\n", "[2:"},            // not a list
 		{"ui:\n  theme: [nord\n", "["},                // broken YAML
+		// A map, not a value
+		{"controls:\n  vim:\n    indicator: badge\n", "[3:"},
+		{"controls:\n  vim:\n    cursor_style: block\n", "[3:"},
 	} {
 		p := write(t, tt.text)
 		_, err := Load(p)

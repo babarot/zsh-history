@@ -54,8 +54,10 @@ type Model struct {
 	// for writing ~, now the time to say ages by
 	look  Look
 	place history.Where
-	home  string
-	now   func() time.Time
+	// vimLook is how vim mode shows
+	vimLook VimLook
+	home    string
+	now     func() time.Time
 	// globalDays divides global into days too, when $HISTFILE has times
 	globalDays bool
 	// items are the rows of the list for the matches, headings included,
@@ -88,7 +90,7 @@ type Model struct {
 // size. in gives the candidates of each scope, newest first, as
 // history.History.In does; ctrl+r goes through the scopes.
 func New(in func(history.Scope) []history.Command, scope history.Scope, query string, columns, lines int) *Model {
-	m := &Model{in: in, scope: scope, all: in(scope), query: []rune(query), width: columns, look: DefaultLook, now: time.Now, pressed: -1}
+	m := &Model{in: in, scope: scope, all: in(scope), query: []rune(query), width: columns, look: DefaultLook, vimLook: DefaultVimLook, now: time.Now, pressed: -1}
 	m.home, _ = os.UserHomeDir()
 	m.pos = len(m.query)
 	m.stale = true

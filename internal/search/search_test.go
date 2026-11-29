@@ -35,6 +35,7 @@ type frame struct {
 	result string
 	end    string // "r", "x" or ""
 	tick   string // the ms of t, when a tick is asked for
+	shape  string // the n of k, the cursor's shape; "" for the terminal's own
 }
 
 func parse(t *testing.T, out string) []frame {
@@ -66,6 +67,8 @@ func parse(t *testing.T, out string) []frame {
 			f.end = "x"
 		case "t":
 			f.tick = rest
+		case "k":
+			f.shape = rest
 		case "m", "a":
 		case "e":
 			frames = append(frames, *f)
