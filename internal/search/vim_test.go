@@ -224,3 +224,16 @@ func TestVimFailedRepeatEndsInNormal(t *testing.T) {
 		t.Errorf("title %q", title)
 	}
 }
+
+func TestVimCounts(t *testing.T) {
+	// A count is at most maxCount, so a huge one does not hang
+	f := vimRun(t, "aa bb", splitKeys("\x1b0999999999999w")...)
+	if last := f[len(f)-1]; last.cursor != "4" {
+		t.Errorf("cursor %s", last.cursor)
+	}
+	// The count of a list key in visual is not recorded with it
+	f = vimRun(t, "aa bb", splitKeys("\x1b0v100j100kwd.")...)
+	if last := f[len(f)-1]; last.query != "" {
+		t.Errorf("query %q", last.query)
+	}
+}

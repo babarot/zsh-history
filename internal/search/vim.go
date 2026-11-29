@@ -56,6 +56,12 @@ type vimState struct {
 	failed bool
 }
 
+// maxCount is the largest count: one so large that a motion would take
+// long to go through it is no use on one line.
+const maxCount = 9999
+
+func isDigit(name string) bool { return len(name) == 1 && name[0] >= '0' && name[0] <= '9' }
+
 // textKeys are the keys that type text, one a character, as . makes a
 // paste again: never a key's name, such as enter. What insert would make
 // a space is a space.
@@ -118,9 +124,16 @@ func (m *Model) vimKey(k tea.KeyPressMsg) {
 	default:
 		// A change made in visual is made again by its keys from the v:
 		// not those that act on the list, j and k among them there
-		// (a j or k a key waits for, as after f, is its argument)
-		if name := keyName(k); !v.inserting && !v.replaying && editsQuery(name) && (v.pending != "" || name != "j" && name != "k") {
-			v.cmd = append(v.cmd, k)
+		// (a j or k a key waits for, as after f, is its argument). A key
+		// left out takes its count with it, which would add to the next
+		if name := keyName(k); !v.inserting && !v.replaying {
+			if editsQuery(name) && (v.pending != "" || name != "j" && name != "k") {
+				v.cmd = append(v.cmd, k)
+			} else {
+				for len(v.cmd) > 0 && isDigit(keyName(v.cmd[len(v.cmd)-1])) {
+					v.cmd = v.cmd[:len(v.cmd)-1]
+				}
+			}
 		}
 		m.visualKey(k)
 	}
@@ -268,7 +281,7 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 		return
 	}
 	if len(name) == 1 && (name[0] >= '1' && name[0] <= '9' || name[0] == '0' && v.count > 0) {
-		v.count = v.count*10 + int(name[0]-'0')
+		v.count = min(maxCount, v.count*10+int(name[0]-'0'))
 		return
 	}
 	switch name {
@@ -653,7 +666,7 @@ func (m *Model) visualKey(k tea.KeyPressMsg) {
 		return
 	}
 	if len(name) == 1 && (name[0] >= '1' && name[0] <= '9' || name[0] == '0' && v.count > 0) {
-		v.count = v.count*10 + int(name[0]-'0')
+		v.count = min(maxCount, v.count*10+int(name[0]-'0'))
 		return
 	}
 	s, e := m.selection()
