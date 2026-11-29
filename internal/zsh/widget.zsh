@@ -183,9 +183,11 @@ _zhist_search() {
   # when zhist fails to start; a dead zhist then shows as no frame in time
   exec {in}<>$dir/in {out}<>$dir/out
   # ^C comes as a key: the terminal's signal keys are off while the search
-  # is open, so that ^C reaches zhist as \x03, which cancels. As SIGINT it
-  # was handled by a trap, which zsh may run later than the loop below
-  # looks, so that the search went on and took what was typed next. The
+  # is open, so that ^C reaches zhist as \x03, which cancels, in the order
+  # it was typed. As SIGINT it set a flag the loop below looks at between
+  # reads, and when the shell was slow and ^C and what was typed next were
+  # both waiting, the loop read the next key before it saw the flag, and
+  # that key was lost. The
   # terminal's settings come back at the end; a shell killed meanwhile
   # leaves them, for the shell that started it, or the terminal, to set
   # anew. The trap stays for a SIGINT sent
@@ -215,6 +217,9 @@ _zhist_search() {
         rc=$?
         (( rc )) && break
         _zhist_redraw
+        # On a resize ZLE sets the terminal anew from its own settings, and
+        # the signal keys come back on
+        [[ -n $tty ]] && command stty -isig <$TTY 2>/dev/null
       fi
       # read waits through a trapped SIGINT, so wait in short slices and
       # look at the flag between them

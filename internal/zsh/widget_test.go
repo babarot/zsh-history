@@ -459,3 +459,18 @@ func TestWidgetRestoresSignalKeys(t *testing.T) {
 		}
 	}
 }
+
+// TestWidgetCancelThenType sends ^C and what is typed next in one write, as
+// a slow shell finds them: with ^C a key, the next keys come after it and
+// go to the line, none to the search.
+func TestWidgetCancelThenType(t *testing.T) {
+	bin := zhistBinary(t)
+	ran := typeKeys(t, bin, widgetHistory, []keys{
+		{" >>$EXP/ran", "ran"},
+		{"\x01\x12", "scope: global"},
+		{"\x03print kept-9\r", "<A 2> "},
+	})
+	if ran != "kept-9\n" {
+		t.Errorf("ran %q", ran)
+	}
+}
