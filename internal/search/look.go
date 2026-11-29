@@ -195,6 +195,9 @@ func (m *Model) titleLeft() []seg {
 	if m.hidden > 0 {
 		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
 	}
+	if mode := m.modeName(); mode != "" {
+		left = append(left, seg{"  ", style{}}, seg{mode, style{fg: m.th().Scope, bold: true}})
+	}
 	return left
 }
 
@@ -545,11 +548,7 @@ func (m *Model) command(text string, dimmed bool, on func(style) style) []seg {
 }
 
 func (m *Model) help(w int) []seg {
-	keys := [][2]string{{"↑/↓", "select"}, {"enter", "accept"}, {"^r", "scope"}}
-	if m.hide != nil {
-		keys = append(keys, [2]string{"^x", "hide"})
-	}
-	keys = append(keys, [2]string{"esc", "cancel"})
+	keys := m.helpKeysFor()
 	pos := "0/0"
 	if len(m.matches) > 0 {
 		pos = fmt.Sprintf("%d/%d", m.sel+1, len(m.matches))
@@ -563,6 +562,47 @@ func (m *Model) help(w int) []seg {
 		keys = keys[:len(keys)-1]
 	}
 	return spread(m.helpKeys(keys), right, w)
+}
+
+// modeName is vim mode's mode, for the title; none in insert or without
+// vim mode, where the keys are those of the default mode.
+func (m *Model) modeName() string {
+	if !m.vs.on {
+		return ""
+	}
+	switch m.vs.mode {
+	case modeNormal:
+		return "NORMAL"
+	case modeVisual:
+		return "VISUAL"
+	case modeVisualLine:
+		return "VISUAL LINE"
+	}
+	return ""
+}
+
+// helpKeysFor is the keys the help shows, most needed first, for the mode.
+func (m *Model) helpKeysFor() [][2]string {
+	hide := m.hide != nil
+	var keys [][2]string
+	switch {
+	case m.vs.on && m.vs.mode == modeNormal:
+		keys = [][2]string{{"j/k", "select"}, {"enter", "accept"}, {"i", "insert"}, {"^r", "scope"}}
+		if hide {
+			keys = append(keys, [2]string{"^x", "hide"})
+		}
+		return append(keys, [2]string{"esc", "cancel"})
+	case m.vs.on && m.vs.mode != modeInsert:
+		return [][2]string{{"d", "delete"}, {"c", "change"}, {"y", "yank"}, {"esc", "normal"}}
+	}
+	keys = [][2]string{{"↑/↓", "select"}, {"enter", "accept"}, {"^r", "scope"}}
+	if hide {
+		keys = append(keys, [2]string{"^x", "hide"})
+	}
+	if m.vs.on {
+		return append(keys, [2]string{"esc", "normal"})
+	}
+	return append(keys, [2]string{"esc", "cancel"})
 }
 
 func (m *Model) helpKeys(keys [][2]string) []seg {

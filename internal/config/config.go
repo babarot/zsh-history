@@ -32,6 +32,7 @@ type UI struct {
 	CursorRow   *bool     `yaml:"cursor_row"`
 	Scopes      string    `yaml:"scopes"`
 	Mouse       *bool     `yaml:"mouse"`
+	Vim         *bool     `yaml:"vim"`
 }
 
 // Path is where the config file is: $ZHIST_CONFIG, or config.yaml under

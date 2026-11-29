@@ -60,6 +60,8 @@ zhist needs zsh to save each command as it runs, which `setopt share_history`, `
 | `←` `→` `^B` `^F`, `alt+b` `alt+f`, `Home` `End` `^A` `^E` | move in the query by a character, a word, or to an end |
 | `Backspace` `Delete`, `^W` `alt+d`, `^U` `^K` | delete a character, a word, or to an end |
 
+With `ui.vim: true` in the config, the search opens in insert, where the keys are the same but `Esc` goes to normal. Normal moves the list with `j` `k`, `gg` `G` and `^B` `^F`, and edits the query as vim does: motions (`h` `l` `w` `b` `e` `W` `B` `E` `0` `^` `$` `f` `t` `F` `T` `;` `,`), operators with them (`d` `c` `y`, `dd` `cc` `yy`, `D` `C`), text objects (`iw` `aw` `iW` `aW`, quotes and brackets), `x` `X` `s` `S` `r` `~` `p` `P` `u` `.`, counts, and `i` `a` `I` `A` to insert. `v` and `V` select a part of the query or all of it. `Esc` in normal cancels the search; `Enter`, `^R` and `^X` work in every mode. There is no redo, since `^R` is the scope.
+
 With the mouse, a click selects a command and a click on the selected one puts it on the line; the wheel moves the selection, a click on the scope changes it, and a click on the row that says how many more pages there. While the search is open the terminal sends the mouse to it, so selecting text takes the key your terminal uses to get past that, often shift or option.
 
 ## Config
@@ -76,6 +78,7 @@ ui:
   cursor_row: true       # paint the selected row
   scopes: name           # show the scope's name, or all three scopes with tabs
   mouse: true            # take the mouse while the search is open
+  vim: false             # vim mode: insert, normal and visual
 ```
 
 A key or value zhist does not know is an error: the search still opens, with the default where the file is wrong, and says what is wrong in its title. `zhist doctor` checks the file.

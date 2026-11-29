@@ -31,6 +31,8 @@ type Model struct {
 	// notice is about the config, shown for the whole search, unlike
 	// failure, which the next key clears
 	notice string
+	// vs is vim mode's state
+	vs vimState
 	// mouse is whether the mouse is on; ask makes the next frame ask where
 	// the cursor is, and anchor is where the command line was found
 	mouse  bool
@@ -192,7 +194,12 @@ func (m *Model) Update(msg tea.Msg) {
 	case tea.PasteMsg:
 		m.insert(msg.Content)
 	case tea.KeyPressMsg:
-		m.key(msg)
+		// What is pasted goes into the query in any mode
+		if m.vs.on && !m.pasting {
+			m.vimKey(msg)
+		} else {
+			m.key(msg)
+		}
 	case SizeMsg:
 		m.resize(msg.Columns, msg.Lines)
 		m.ask = m.mouse

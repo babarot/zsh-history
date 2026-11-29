@@ -1,0 +1,601 @@
+package search
+
+import (
+	"slices"
+	"strings"
+	"unicode"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// Vim mode, as the user settled it: the search opens in insert, where the
+// keys are those of the default mode but Esc, which goes to normal. Normal
+// moves the list with j and k and edits the query with vim's motions,
+// operators and text objects; visual selects a part of the query. Esc in
+// normal cancels, as in the default mode. Redo is left out: ctrl+r is the
+// scope.
+
+type vimMode int
+
+const (
+	modeInsert vimMode = iota
+	modeNormal
+	modeVisual
+	modeVisualLine
+)
+
+// vimState is what vim mode keeps between keys.
+type vimState struct {
+	on   bool
+	mode vimMode
+	// count is the count typed so far; op the operator waiting for its
+	// motion (d, c or y), with the count typed before it
+	count, opCount int
+	op             rune
+	// pending is a key waiting for another: g, f t F T (a character), r
+	// (a character), i a (a text object, after an operator or in visual)
+	pending string
+	// find is the last f t F T and its character, for ; and ,
+	find     rune
+	findChar rune
+	// anchor is where the selection started in visual
+	anchor int
+	// reg is what d, c and y took, for p and P
+	reg []rune
+	// undo is the query and cursor before each change, the last last
+	undo []snapshot
+	// cmd is the keys of the change being made, and last those of the last
+	// one made, which . makes again; inserting tells that the change goes
+	// on in insert until Esc
+	cmd, last []tea.KeyPressMsg
+	inserting bool
+	replaying bool
+}
+
+type snapshot struct {
+	query []rune
+	pos   int
+}
+
+// SetVim turns vim mode on or off. It starts in insert.
+func (m *Model) SetVim(on bool) {
+	m.vs = vimState{on: on}
+}
+
+// keyName is a key as vim mode names it: the character it types, else its
+// name, such as esc or ctrl+r.
+func keyName(k tea.KeyPressMsg) string {
+	if k.Text != "" && k.Mod&^tea.ModShift == 0 {
+		return k.Text
+	}
+	return k.String()
+}
+
+// vimKey handles a key in vim mode.
+func (m *Model) vimKey(k tea.KeyPressMsg) {
+	v := &m.vs
+	if v.inserting && !v.replaying {
+		v.cmd = append(v.cmd, k)
+	}
+	switch v.mode {
+	case modeInsert:
+		if keyName(k) == "esc" {
+			m.toNormal()
+			return
+		}
+		m.key(k)
+	case modeNormal:
+		if !v.inserting && !v.replaying {
+			v.cmd = append(v.cmd, k)
+		}
+		m.normalKey(k)
+	default:
+		m.visualKey(k)
+	}
+}
+
+// toNormal leaves insert or visual for normal. The cursor goes back onto
+// the character before it, as in vim, and a change made in insert is done.
+func (m *Model) toNormal() {
+	v := &m.vs
+	if v.mode == modeInsert {
+		m.pos = max(0, m.pos-1)
+		if v.inserting {
+			v.inserting = false
+			if !v.replaying {
+				v.last = v.cmd
+			}
+			v.cmd = nil
+		}
+	}
+	v.mode = modeNormal
+	v.count, v.op, v.pending = 0, 0, ""
+	m.clampNormal()
+}
+
+// clampNormal keeps the cursor on a character, as normal has it.
+func (m *Model) clampNormal() {
+	m.pos = max(0, min(m.pos, len(m.query)-1))
+}
+
+// save keeps the query and cursor before a change, for u.
+func (m *Model) save() {
+	m.vs.undo = append(m.vs.undo, snapshot{slices.Clone(m.query), m.pos})
+}
+
+// changed ends a change made in normal: its keys are what . makes again.
+func (m *Model) changed() {
+	v := &m.vs
+	if !v.replaying {
+		v.last = v.cmd
+	}
+	v.cmd = nil
+	m.filter()
+}
+
+// idle ends a command that changed nothing.
+func (m *Model) idle() {
+	if !m.vs.inserting {
+		m.vs.cmd = nil
+	}
+}
+
+// toInsert enters insert, the change going on until Esc.
+func (m *Model) toInsert(pos int) {
+	v := &m.vs
+	m.pos = max(0, min(pos, len(m.query)))
+	v.mode = modeInsert
+	v.inserting = true
+	v.count, v.op, v.pending = 0, 0, ""
+}
+
+// take is the count typed, or one.
+func (v *vimState) take() int {
+	n := max(1, v.count)
+	if v.op != 0 {
+		n *= max(1, v.opCount)
+	}
+	v.count = 0
+	return n
+}
+
+func (m *Model) normalKey(k tea.KeyPressMsg) {
+	v := &m.vs
+	name := keyName(k)
+	if v.pending != "" {
+		m.pendingKey(name)
+		return
+	}
+	if len(name) == 1 && (name[0] >= '1' && name[0] <= '9' || name[0] == '0' && v.count > 0) {
+		v.count = v.count*10 + int(name[0]-'0')
+		return
+	}
+	switch name {
+	case "esc", "ctrl+c":
+		if v.op != 0 || v.count != 0 {
+			v.op, v.count = 0, 0
+			m.idle()
+			return
+		}
+		m.key(tea.KeyPressMsg{Code: tea.KeyEscape})
+		return
+	case "enter", "ctrl+r", "ctrl+x", "pgup", "pgdown":
+		v.op, v.count = 0, 0
+		m.idle()
+		m.key(k)
+		return
+	case "ctrl+b", "ctrl+f":
+		v.op, v.count = 0, 0
+		m.idle()
+		code := tea.KeyPgUp
+		if name == "ctrl+f" {
+			code = tea.KeyPgDown
+		}
+		m.key(tea.KeyPressMsg{Code: code})
+		return
+	case "j", "down", "k", "up":
+		n := v.take()
+		v.op = 0
+		m.idle()
+		code := tea.KeyDown
+		if name == "k" || name == "up" {
+			code = tea.KeyUp
+		}
+		for range n {
+			m.key(tea.KeyPressMsg{Code: code})
+		}
+		return
+	case "G":
+		v.op, v.count = 0, 0
+		m.idle()
+		m.match()
+		m.sel = max(0, len(m.matches)-1)
+		return
+	}
+	if v.op != 0 {
+		m.operatorKey(name)
+		return
+	}
+	n := v.take()
+	switch name {
+	case "g", "f", "t", "F", "T", "r":
+		v.pending = name
+		v.count = n
+		if n == 1 {
+			v.count = 0
+		}
+		return
+	case "d", "c", "y":
+		v.op, v.opCount = rune(name[0]), n
+		return
+	case "i":
+		m.save()
+		m.toInsert(m.pos)
+	case "a":
+		m.save()
+		m.toInsert(m.pos + 1)
+	case "I":
+		m.save()
+		m.toInsert(firstNonBlank(m.query))
+	case "A":
+		m.save()
+		m.toInsert(len(m.query))
+	case "v", "V":
+		v.mode = modeVisual
+		if name == "V" {
+			v.mode = modeVisualLine
+		}
+		v.anchor = m.pos
+		m.idle()
+	case "x", "X", "s", "D", "C":
+		if len(m.query) == 0 {
+			m.idle()
+			return
+		}
+		motion := map[string]string{"x": "l", "X": "h", "s": "l", "D": "$", "C": "$"}[name]
+		op := map[string]rune{"x": 'd', "X": 'd', "s": 'c', "D": 'd', "C": 'c'}[name]
+		v.op, v.opCount, v.count = op, 1, n
+		if name == "D" || name == "C" {
+			v.count = 1
+		}
+		m.operatorKey(motion)
+	case "S":
+		v.op, v.opCount = 'c', 1
+		m.operatorKey("c")
+	case "p", "P":
+		if len(v.reg) == 0 {
+			m.idle()
+			return
+		}
+		m.save()
+		at := m.pos
+		if name == "p" && len(m.query) > 0 {
+			at++
+		}
+		text := slices.Repeat(v.reg, n)
+		m.query = slices.Insert(m.query, at, text...)
+		m.pos = at + len(text) - 1
+		m.changed()
+	case "~":
+		if len(m.query) == 0 {
+			m.idle()
+			return
+		}
+		m.save()
+		for range n {
+			if m.pos >= len(m.query) {
+				break
+			}
+			m.query[m.pos] = toggleCase(m.query[m.pos])
+			m.pos++
+		}
+		m.clampNormal()
+		m.changed()
+	case "u":
+		m.idle()
+		if len(v.undo) == 0 {
+			return
+		}
+		s := v.undo[len(v.undo)-1]
+		v.undo = v.undo[:len(v.undo)-1]
+		m.query, m.pos = s.query, s.pos
+		m.clampNormal()
+		m.filter()
+	case ".":
+		m.idle()
+		last := v.last
+		v.replaying = true
+		for _, key := range last {
+			m.vimKey(key)
+		}
+		v.replaying = false
+	default:
+		if to, _, ok := m.motion(name, n); ok {
+			m.pos = to
+			m.clampNormal()
+		}
+		m.idle()
+	}
+}
+
+// pendingKey takes the key a g, f t F T, r or text object waits for.
+func (m *Model) pendingKey(name string) {
+	v := &m.vs
+	p := v.pending
+	v.pending = ""
+	if name == "esc" || name == "ctrl+c" {
+		v.op, v.count = 0, 0
+		m.idle()
+		return
+	}
+	switch {
+	case p == "g":
+		if name == "g" {
+			m.match()
+			m.sel = 0
+		}
+		v.op, v.count = 0, 0
+		m.idle()
+	case p == "r":
+		r := []rune(name)
+		n := max(1, v.count)
+		v.count = 0
+		if len(r) != 1 || m.pos+n > len(m.query) {
+			m.idle()
+			return
+		}
+		m.save()
+		for i := range n {
+			m.query[m.pos+i] = r[0]
+		}
+		m.pos += n - 1
+		m.changed()
+	case strings.Contains("ftFT", p):
+		r := []rune(name)
+		if len(r) != 1 {
+			v.op, v.count = 0, 0
+			m.idle()
+			return
+		}
+		v.find, v.findChar = rune(p[0]), r[0]
+		m.motionDone(";")
+	case p == "i" || p == "a":
+		r := []rune(name)
+		if len(r) != 1 {
+			v.op = 0
+			m.idle()
+			return
+		}
+		s, e, ok := textObject(m.query, m.pos, p == "a", r[0])
+		if !ok {
+			v.op = 0
+			m.idle()
+			return
+		}
+		if v.mode != modeNormal {
+			v.anchor, m.pos = s, max(s, e-1)
+			return
+		}
+		m.apply(s, e)
+	}
+}
+
+// operatorKey takes the key after d, c or y: the same again for the whole
+// line, a text object, or a motion.
+func (m *Model) operatorKey(name string) {
+	v := &m.vs
+	switch {
+	case name == string(v.op):
+		v.count = 0
+		m.apply(0, len(m.query))
+	case name == "i" || name == "a":
+		v.pending = name
+	case strings.Contains("ftFT", name) && len(name) == 1:
+		v.pending = name
+	default:
+		m.motionDone(name)
+	}
+}
+
+// motionDone moves by the motion name, or applies the operator waiting to
+// what it covers.
+func (m *Model) motionDone(name string) {
+	v := &m.vs
+	n := v.take()
+	// cw on a word changes to its end, as ce, in vim
+	if v.op == 'c' && (name == "w" || name == "W") && m.pos < len(m.query) && !unicode.IsSpace(m.query[m.pos]) {
+		name = map[string]string{"w": "e", "W": "E"}[name]
+	}
+	to, inclusive, ok := m.motion(name, n)
+	if !ok {
+		v.op = 0
+		m.idle()
+		return
+	}
+	if v.op == 0 {
+		m.pos = to
+		if v.mode == modeNormal {
+			m.clampNormal()
+		} else {
+			m.pos = max(0, min(m.pos, len(m.query)-1))
+		}
+		m.idle()
+		return
+	}
+	s, e := m.pos, to
+	if s > e {
+		s, e = e, s
+	}
+	if inclusive {
+		e++
+	}
+	m.apply(s, min(e, len(m.query)))
+}
+
+// motion is where the motion name goes n times, and whether the operator
+// on it takes the character it lands on.
+func (m *Model) motion(name string, n int) (int, bool, bool) {
+	q, p := m.query, m.pos
+	switch name {
+	case "h", "left":
+		return max(0, p-n), false, p > 0
+	case "l", "right":
+		return min(len(q), p+n), false, p < len(q)
+	case "0", "home":
+		return 0, false, true
+	case "^":
+		return firstNonBlank(q), false, true
+	case "$", "end":
+		return max(0, len(q)-1), true, len(q) > 0
+	case "w", "W":
+		for range n {
+			p = nextWord(q, p, name == "W")
+		}
+		return p, false, true
+	case "b", "B":
+		for range n {
+			p = prevWord(q, p, name == "B")
+		}
+		return p, false, true
+	case "e", "E":
+		for range n {
+			p = wordEndAfter(q, p, name == "E")
+		}
+		return p, true, len(q) > 0
+	case ";", ",":
+		kind := m.vs.find
+		if kind == 0 {
+			return p, false, false
+		}
+		if name == "," {
+			kind = map[rune]rune{'f': 'F', 'F': 'f', 't': 'T', 'T': 't'}[kind]
+		}
+		for range n {
+			to, ok := find(q, p, kind, m.vs.findChar)
+			if !ok {
+				return m.pos, false, false
+			}
+			p = to
+		}
+		return p, kind == 'f' || kind == 't', true
+	}
+	return p, false, false
+}
+
+// apply does the waiting operator to the query from s to e, end excluded.
+func (m *Model) apply(s, e int) {
+	v := &m.vs
+	op := v.op
+	v.op, v.count = 0, 0
+	if s >= e && op != 'c' {
+		m.idle()
+		return
+	}
+	v.reg = slices.Clone(m.query[s:e])
+	switch op {
+	case 'y':
+		m.pos = s
+		if v.mode == modeNormal {
+			m.clampNormal()
+		}
+		m.idle()
+		return
+	case 'd':
+		m.save()
+		m.query = slices.Delete(m.query, s, e)
+		m.pos = s
+		m.clampNormal()
+		m.changed()
+	case 'c':
+		m.save()
+		m.query = slices.Delete(m.query, s, e)
+		m.filter()
+		m.toInsert(s)
+	}
+}
+
+func (m *Model) visualKey(k tea.KeyPressMsg) {
+	v := &m.vs
+	name := keyName(k)
+	if v.pending != "" {
+		m.pendingKey(name)
+		return
+	}
+	if len(name) == 1 && (name[0] >= '1' && name[0] <= '9' || name[0] == '0' && v.count > 0) {
+		v.count = v.count*10 + int(name[0]-'0')
+		return
+	}
+	s, e := m.selection()
+	switch name {
+	case "esc":
+		m.toNormal()
+	case "v", "V":
+		mode := modeVisual
+		if name == "V" {
+			mode = modeVisualLine
+		}
+		if v.mode == mode {
+			m.toNormal()
+		} else {
+			v.mode = mode
+		}
+	case "ctrl+c", "enter", "ctrl+r", "ctrl+x", "pgup", "pgdown":
+		v.count = 0
+		m.key(k)
+	case "j", "down", "k", "up":
+		n := max(1, v.count)
+		v.count = 0
+		code := tea.KeyDown
+		if name == "k" || name == "up" {
+			code = tea.KeyUp
+		}
+		for range n {
+			m.key(tea.KeyPressMsg{Code: code})
+		}
+	case "o":
+		v.anchor, m.pos = m.pos, v.anchor
+	case "d", "x", "c", "s", "y":
+		op := map[string]rune{"d": 'd', "x": 'd', "c": 'c', "s": 'c', "y": 'y'}[name]
+		v.mode = modeNormal
+		v.op = op
+		m.apply(s, e)
+		if op != 'c' {
+			m.clampNormal()
+		}
+	case "~":
+		m.save()
+		for i := s; i < e; i++ {
+			m.query[i] = toggleCase(m.query[i])
+		}
+		v.mode = modeNormal
+		m.pos = s
+		m.clampNormal()
+		m.filter()
+	case "i", "a", "f", "t", "F", "T":
+		v.pending = name
+	default:
+		m.motionDone(name)
+	}
+}
+
+// selection is the part of the query visual selects, end excluded.
+func (m *Model) selection() (int, int) {
+	if len(m.query) == 0 {
+		return 0, 0
+	}
+	if m.vs.mode == modeVisualLine {
+		return 0, len(m.query)
+	}
+	s, e := m.vs.anchor, m.pos
+	if s > e {
+		s, e = e, s
+	}
+	return max(0, s), min(len(m.query), e+1)
+}
+
+func toggleCase(r rune) rune {
+	if unicode.IsUpper(r) {
+		return unicode.ToLower(r)
+	}
+	return unicode.ToUpper(r)
+}
