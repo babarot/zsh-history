@@ -366,11 +366,11 @@ func (m *Model) nextScope() {
 }
 
 // scopeKey is the key that opened the search, pressed again, as in atuin.
-// With scopes: flash, the first press shows the three scopes for a moment
+// With scopes: menu, the first press shows the three scopes for a moment
 // and changes nothing; pressed while they show, it goes to the next. With
 // name or tabs it goes to the next at once.
 func (m *Model) scopeKey() {
-	if m.look.Scopes == "flash" {
+	if m.look.Scopes == "menu" {
 		if m.showScopes() {
 			m.nextScope()
 		}

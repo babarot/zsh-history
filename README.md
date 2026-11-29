@@ -76,7 +76,7 @@ ui:
   columns: [place, time] # what the right column shows, in order; [] for nothing
   day_headings: true     # divide the list into days
   cursor_row: true       # paint the selected row
-  scopes: flash          # flash: ^R shows all three for a moment and goes to the next while they show; name: ^R goes to the next at once; tabs: all three always
+  scopes: menu           # menu: ^R shows all three for a moment and goes to the next while they show, as zsh's menu completion; name: ^R goes to the next at once; tabs: all three always
 controls:
   mouse: true            # take the mouse while the search is open
   vim:

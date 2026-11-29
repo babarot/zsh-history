@@ -136,7 +136,7 @@ func (m *Model) clickTitle(x int) {
 		return // cut off, or not on it
 	}
 	if !m.showScopes() {
-		// As the key: with flash the three show first; with name, the next
+		// As the key: with menu the three show first; with name, the next
 		m.scopeKey()
 		return
 	}
@@ -147,7 +147,7 @@ func (m *Model) clickTitle(x int) {
 			for _, sc := range history.Scopes {
 				if strings.TrimSpace(s.text) == sc.String() && sc != m.scope {
 					m.setScope(sc)
-					if m.look.Scopes == "flash" {
+					if m.look.Scopes == "menu" {
 						m.flashScopes()
 					}
 				}

@@ -77,8 +77,8 @@ func TestMouseTitle(t *testing.T) {
 	if m.scope != history.Dir {
 		t.Errorf("off the scope: %v", m.scope)
 	}
-	// With flash a click shows the three first, then picks the one clicked
-	fl := mouseModel(t, 5, Look{Columns: []string{}, Scopes: "flash"})
+	// With menu a click shows the three first, then picks the one clicked
+	fl := mouseModel(t, 5, Look{Columns: []string{}, Scopes: "menu"})
 	click(fl, 75, 11)
 	title := plain(fl.layout()[0])
 	if fl.scope != history.Global || !strings.Contains(title, "│") {
