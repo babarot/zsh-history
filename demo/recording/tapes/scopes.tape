@@ -21,33 +21,33 @@ Hide
 Type "/data/.bin/home /tmp/demo /data/.bin/zhist && exec env HOME=/tmp/demo ZDOTDIR=/tmp/demo COLORTERM=truecolor TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8 zsh -i"
 Enter
 Sleep 1.5s
-Type "cd ../rocket.wt/fix-auth"
+Type " cd ../rocket.wt/fix-auth"
 Enter
 Sleep 500ms
 Ctrl+L
 Sleep 500ms
 Show
 
-Sleep 800ms
+Sleep 640ms
 # The first ^R opens the search, in global
-Type "git"
-Sleep 400ms
+Type "go test"
+Sleep 320ms
 Ctrl+R
-Sleep 3s
+Sleep 2.4s
 
 # ^R shows them again; left alone, they go away and the scope stays
 Ctrl+R
-Sleep 3s
+Sleep 2.4s
 
 # ^R shows them, and again goes to dir: what ran in this worktree
 Ctrl+R
-Sleep 800ms
+Sleep 640ms
 Ctrl+R
-Sleep 1.5s
+Sleep 1.2s
 
 # Once more while they show, repo: the repository's checkout and worktrees together
 Ctrl+R
-Sleep 3.5s
+Sleep 2.8s
 
 Escape
-Sleep 1.5s
+Sleep 1.2s
