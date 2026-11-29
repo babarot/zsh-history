@@ -54,8 +54,8 @@ type Look struct {
 	DayHeadings bool
 	// CursorRow paints the selected row's background, besides its bar
 	CursorRow bool
-	// Scopes shows only the name of the scope (name), or the three with the
-	// one in use set off (tabs)
+	// Scopes shows the name of the scope (name), the three for a moment as it
+	// changes, or the three always with the one in use set off (tabs)
 	Scopes string
 	// Theme names the palette: tokyonight, catppuccin, dracula, nord or
 	// gruvbox
