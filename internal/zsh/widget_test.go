@@ -57,7 +57,8 @@ source $EXP/init.zsh
 `
 
 // The driver types each step and waits for what it says to appear, escape
-// sequences aside, or for "sleep <seconds>", or kills the shell for "kill".
+// sequences aside, or for "sleep <seconds>", or for "ended", the end of a
+// search, or kills the shell for "kill".
 const widgetDrive = `zmodload zsh/zpty zsh/datetime
 setopt extended_glob
 E=$1; BIN=$2; shift 2
@@ -67,7 +68,11 @@ waitfor() {
   while (( EPOCHREALTIME - t0 < 10 )); do
     if zpty -r -t A chunk; then
       buf+=$chunk
-      [[ ${buf//$'\e'[\[\]][0-9;?]#[a-zA-Z@]/} == *"$1"* ]] && return 0
+      if [[ -n $2 ]]; then
+        [[ $buf == *"$1"* ]] && return 0
+      else
+        [[ ${buf//$'\e'[\[\]][0-9;?]#[a-zA-Z@]/} == *"$1"* ]] && return 0
+      fi
     else
       sleep 0.02
     fi
@@ -87,6 +92,10 @@ while (( $# )); do
     while (( EPOCHREALTIME < until )); do
       zpty -r -t A chunk || sleep 0.02
     done
+  elif [[ $2 == "ended" ]]; then
+    # The widget turns the mouse off once the terminal's settings are back,
+    # as the search ends
+    waitfor $'\e[?1006l' raw || exit 1
   elif [[ $2 == "kill" ]]; then
     # The shell, from outside
     kill -9 $(<$E/pid)
@@ -169,8 +178,8 @@ func TestWidget(t *testing.T) {
 		// Typed before the first frame, all in one write
 		{"typed at once", []keys{{"\x12got 41\r\r", "<A 2> "}}, "got-41\n"},
 		{"starts from the line", []keys{{"print oth", "oth"}, {"\x12", "scope: global"}, {"\r\r", "<A 2> "}}, "other-42\n"},
-		{"escape gives the line back", []keys{{"print kept-3 >>$EXP/ran", "kept"}, {"\x12", "scope: global"}, {"got\x1b", "sleep 0.3"}, {"\r", "<A 2> "}}, "kept-3\n"},
-		{"ctrl+c gives the line back", []keys{{"print kept-4 >>$EXP/ran", "kept"}, {"\x12", "scope: global"}, {"\x03", "sleep 0.3"}, {"\r", "<A 2> "}}, "kept-4\n"},
+		{"escape gives the line back", []keys{{"print kept-3 >>$EXP/ran", "kept"}, {"\x12", "scope: global"}, {"got\x1b", "ended"}, {"\r", "<A 2> "}}, "kept-3\n"},
+		{"ctrl+c gives the line back", []keys{{"print kept-4 >>$EXP/ran", "kept"}, {"\x12", "scope: global"}, {"\x03", "ended"}, {"\r", "<A 2> "}}, "kept-4\n"},
 		// Keys after Enter are ZLE's: they edit the accepted line
 		{"typed after accept", []keys{{"\x12", "scope: global"}, {"\r; print tail >>$EXP/ran\r", "<A 2> "}}, "日本語-2\ntail\n"},
 		{"paste", []keys{{"\x12", "scope: global"}, {"\x1b[200~oth\x1b[201~\r\r", "<A 2> "}}, "other-42\n"},
@@ -189,13 +198,16 @@ func TestWidget(t *testing.T) {
 // other shell is a job that appends to $HISTFILE a second later, as zsh
 // does, with the time it started.
 func TestWidgetUntil(t *testing.T) {
+	// The other shell saves two seconds on: times are in seconds, so one
+	// second on would fall in the second of the prompt after mine-1 when
+	// the first prompt came late in its second
 	ran := typeKeys(t, zhistBinary(t), widgetHistory, []keys{
-		{`(sleep 1; print -r -- ": $EPOCHSECONDS:0;print other-9 >>\$EXP/ran" >>$EXP/hist) &!` + "\r", "<A 2> "},
+		{`(sleep 2; print -r -- ": $EPOCHSECONDS:0;print other-9 >>\$EXP/ran" >>$EXP/hist) &!` + "\r", "<A 2> "},
 		{"print mine-1 >>$EXP/ran\r", "<A 3> "},
-		{"", "sleep 2.5"},
+		{"", "sleep 3.5"},
 		// Saved since the last prompt: not there yet
 		{"\x12", "6 of 6"},
-		{"\x1b", "sleep 0.3"},
+		{"\x1b", "ended"},
 		{"\r", "<A 4> "},
 		// Taken in by the empty line: there, and the newest
 		{"\x12", "7 of 7"},
@@ -214,8 +226,7 @@ func TestWidgetInterrupt(t *testing.T) {
 		{"print kept-5 >>$EXP/ran", "kept"},
 		{"\x12", "scope: global"},
 		{"got", "got"},
-		// ZLE redraws only what changed, so nothing to wait for
-		{"\x03", "sleep 0.5"},
+		{"\x03", "ended"},
 		{"\r", "<A 2> "},
 	})
 	if !strings.Contains(screen, "kept-5\n") {
@@ -327,7 +338,7 @@ func TestWidgetRemovesStalePipes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	typeKeys(t, bin, widgetHistory, []keys{{"\x12", "scope: global"}, {"\x1b", "sleep 0.3"}})
+	typeKeys(t, bin, widgetHistory, []keys{{"\x12", "scope: global"}, {"\x1b", "ended"}})
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Errorf("%s is left: %v", stale, err)
 	}
@@ -366,7 +377,7 @@ func TestWidgetCancelKeepsCursor(t *testing.T) {
 		ran := typeKeys(t, bin, widgetHistory, []keys{
 			{" >>$EXP/ran", "ran"},
 			{"\x01\x12", "scope: global"},
-			{cancel, "sleep 0.3"},
+			{cancel, "ended"},
 			{"print kept-9\r", "<A 2> "},
 		})
 		if ran != "kept-9\n" {
@@ -402,7 +413,7 @@ func TestWidgetSlowPaste(t *testing.T) {
 		{"\x12", "scope: global"},
 		{"\x1b[200~print got", "sleep 0.4"},
 		{"-42 >>$EXP/ran\n\n\x1b[201~", "sleep 0.4"},
-		{"\x1b", "sleep 0.3"},
+		{"\x1b", "ended"},
 		{"\r", "<A 2> "},
 	})
 	if ran != "" {
@@ -472,7 +483,7 @@ func TestWidgetTick(t *testing.T) {
 	ran := typeKeys(t, bin, widgetHistory, []keys{
 		{"\x12", "scope: global"},
 		{"\x12\x12", "scope: dir"},
-		{"\x1b", "sleep 0.3"},
+		{"\x1b", "ended"},
 		{"print ticked >>$EXP/ran\r", "<A 2> "},
 	})
 	if ran != "ticked\n" {
@@ -487,11 +498,13 @@ func TestWidgetRestoresSignalKeys(t *testing.T) {
 	bin := zhistBinary(t)
 	for name, end := range map[string]string{"esc": "\x1b", "ctrl+c": "\x03", "enter": "\r"} {
 		t.Run(name, func(t *testing.T) {
-			// The search must have ended before the next keys, which would
-			// otherwise go into its query: a slow runner took over 0.3 s
+			// The search must have ended before the next keys: a widget
+			// slow to read the end key would otherwise read it with them,
+			// an esc as alt and the next key, and they would go into its
+			// query. A slow runner took over a second
 			ran := typeKeys(t, bin, widgetHistory, []keys{
 				{"\x12", "scope: global"},
-				{end, "sleep 1"},
+				{end, "ended"},
 				{"\x15print bad >>$EXP/ran", "bad"},
 				{"\x03", "<A 2> "},
 				{"print good >>$EXP/ran\r", "<A 3> "},
