@@ -145,9 +145,9 @@ func (m *Model) SetNotice(s string) { m.notice = strings.Join(strings.Fields(s),
 // SetPlace says where the shell is, which the title shows for dir and repo.
 func (m *Model) SetPlace(where history.Where) { m.place = where }
 
-// OnHide makes ctrl+d hide the selected command with hide, which records it
+// OnHide makes ctrl+x hide the selected command with hide, which records it
 // and leaves it out of what in gives from then on; hidden is how many are
-// hidden already. Without it, ctrl+d does nothing.
+// hidden already. Without it, ctrl+x does nothing.
 func (m *Model) OnHide(hide func(history.Command) error, hidden int) {
 	m.hide, m.hidden = hide, hidden
 }
