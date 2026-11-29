@@ -257,3 +257,11 @@ func TestVimHugeCountsStaySmall(t *testing.T) {
 		t.Errorf("p made %d runes", len(q))
 	}
 }
+
+func TestVimPasteDropsHeldCount(t *testing.T) {
+	f := vimRun(t, "aa bb cc dd ee ff", splitKeys("\x1b0v3\x1b[200~x\x1b[201~u0vldu.")...)
+	// . deletes the two characters vl selected, not four
+	if last := f[len(f)-1]; len(last.query) != len("aa bb cc dd ee ff")-2 {
+		t.Errorf("query %q", last.query)
+	}
+}

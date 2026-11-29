@@ -176,7 +176,7 @@ func (m *Model) pasteStart() {
 		v.mode = modeNormal
 	}
 	if !v.replaying {
-		v.cmd = nil
+		v.cmd, v.countKeys = nil, nil
 	}
 	m.save()
 }
@@ -211,7 +211,7 @@ func (m *Model) paste(text string) {
 	}
 	v.count, v.op, v.pending = 0, 0, ""
 	if !v.replaying {
-		v.cmd = nil
+		v.cmd, v.countKeys = nil, nil
 	}
 	m.save()
 	m.insert(text)
@@ -375,6 +375,7 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 			v.mode = modeVisualLine
 		}
 		v.anchor = m.pos
+		v.countKeys = nil
 	case "x", "X", "s", "D", "C":
 		if len(m.query) == 0 {
 			// On nothing, s and C still go to insert, as in vim
