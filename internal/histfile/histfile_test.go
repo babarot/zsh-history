@@ -319,8 +319,9 @@ func TestReadSettledWantsAQuietWholeFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("ls\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stop := make(chan struct{})
+	stop, stopped := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(stopped)
 		for {
 			select {
 			case <-stop:
@@ -332,7 +333,10 @@ func TestReadSettledWantsAQuietWholeFile(t *testing.T) {
 		}
 	}()
 	_, err := ReadSettled(path)
+	// Wait for the writer to end: one that had woken would otherwise make
+	// the file new again after it is made old below
 	close(stop)
+	<-stopped
 	if !errors.Is(err, ErrBusy) {
 		t.Errorf("read a file being written: %v", err)
 	}
