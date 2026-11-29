@@ -180,7 +180,7 @@ func TestLookChoices(t *testing.T) {
 		t.Errorf("bar only, background %q", bg)
 	}
 	// The scopes: the name, or all three
-	if title := plain(lookModel(t, history.Dir, Look{Scopes: "tabs"}, "").layout()[0]); !strings.HasSuffix(title, "global  dir  repo") || !strings.Contains(title, "~/src/acme/rocket") {
+	if title := plain(lookModel(t, history.Dir, Look{Scopes: "tabs"}, "").layout()[0]); !strings.HasSuffix(title, " global │ dir │ repo ") || !strings.Contains(title, "~/src/acme/rocket") {
 		t.Errorf("tabs: %q", title)
 	}
 }

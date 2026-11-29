@@ -1,6 +1,8 @@
 package search
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/babarot/zsh-history/internal/history"
@@ -128,13 +130,14 @@ func (m *Model) mouseEvent(msg tea.Msg) {
 // next one, or with the three shown, to the one clicked.
 func (m *Model) clickTitle(x int) {
 	w := max(1, m.width) - 2
-	right := m.titleRight()
+	right := m.titleRightIn(w)
 	start := w - width(right)
 	if x < start || x >= w || width(m.titleLeft())+2 > start {
 		return // cut off, or not on it
 	}
-	if m.look.Scopes != "tabs" {
+	if !m.showScopes() {
 		m.nextScope()
+		m.flashScopes()
 		return
 	}
 	at := start
@@ -142,8 +145,9 @@ func (m *Model) clickTitle(x int) {
 		n := cells(s.text)
 		if x >= at && x < at+n {
 			for _, sc := range history.Scopes {
-				if s.text == sc.String() && sc != m.scope {
+				if strings.TrimSpace(s.text) == sc.String() && sc != m.scope {
 					m.setScope(sc)
+					m.flashScopes()
 				}
 			}
 			return

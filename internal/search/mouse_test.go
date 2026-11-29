@@ -79,7 +79,7 @@ func TestMouseTitle(t *testing.T) {
 	}
 	tabs := mouseModel(t, 5, Look{Columns: []string{}, Scopes: "tabs"})
 	title := plain(tabs.layout()[0])
-	click(tabs, strings.Index(title, "repo")+1, 11)
+	click(tabs, len([]rune(title[:strings.Index(title, "repo")]))+1, 11)
 	if tabs.scope != history.Repo {
 		t.Errorf("tabs: scope %v in %q", tabs.scope, title)
 	}

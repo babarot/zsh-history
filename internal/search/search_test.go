@@ -34,6 +34,7 @@ type frame struct {
 	hl     []string
 	result string
 	end    string // "r", "x" or ""
+	tick   string // the ms of t, when a tick is asked for
 }
 
 func parse(t *testing.T, out string) []frame {
@@ -63,6 +64,9 @@ func parse(t *testing.T, out string) []frame {
 			f.end, f.result = "r", unescape(t, rest)
 		case "x":
 			f.end = "x"
+		case "t":
+			f.tick = rest
+		case "m", "a":
 		case "e":
 			frames = append(frames, *f)
 			f = nil
@@ -452,7 +456,7 @@ func TestScope(t *testing.T) {
 		{"global", []string{"git status", "make test", "ls"}},
 		{"global", []string{"git status", "make test", "ls"}},
 	} {
-		if !strings.HasSuffix(f[i].rows[0], "scope: "+want.scope) {
+		if scopeOf(f[i]) != want.scope {
 			t.Errorf("frame %d title %q, want scope %s", i, f[i].rows[0], want.scope)
 		}
 		if g := texts(f[i].rows); strings.Join(g, "|") != strings.Join(want.rows, "|") {
@@ -548,5 +552,77 @@ func TestKeysGivenUp(t *testing.T) {
 		if f[1].end != "" {
 			t.Errorf("%q ended the search: %+v", key, f[1])
 		}
+	}
+}
+
+// scopeOf is the scope a frame's title shows: after "scope: ", or among
+// the three, the one on the selected row's background.
+func scopeOf(f frame) string {
+	title := f.rows[0]
+	if _, name, ok := strings.Cut(title, "scope: "); ok {
+		return name
+	}
+	start := len([]rune(f.query)) + 1
+	visual := themes[DefaultLook.Theme].CursorRow
+	for _, h := range f.hl {
+		var a, b int
+		var st string
+		if _, err := fmt.Sscanf(h, "%d\t%d\t%s", &a, &b, &st); err != nil || !strings.Contains(st, "bg="+visual) || a < start {
+			continue
+		}
+		r := []rune(title)
+		if b-start <= len(r) {
+			return strings.TrimSpace(string(r[a-start : b-start]))
+		}
+	}
+	return ""
+}
+
+func TestScopeFlash(t *testing.T) {
+	now := time.Unix(1000, 0)
+	m := New(Of(commands), history.Global, "", 100, 30)
+	m.now = func() time.Time { return now }
+	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	var b strings.Builder
+	_ = m.WriteFrame(&b, 1)
+	f := parse(t, b.String())[0]
+	if !strings.HasSuffix(f.rows[0], " global │ dir │ repo ") || scopeOf(f) != "dir" || f.tick != "2001" {
+		t.Fatalf("after ctrl+r: title %q tick %q", f.rows[0], f.tick)
+	}
+	// Two seconds on, the tick the frame asked for brings the name back
+	now = now.Add(2 * time.Second)
+	m.Update(TickMsg{})
+	b.Reset()
+	_ = m.WriteFrame(&b, 2)
+	f = parse(t, b.String())[0]
+	if !strings.HasSuffix(f.rows[0], "scope: dir") || f.tick != "" {
+		t.Errorf("after the flash: title %q tick %q", f.rows[0], f.tick)
+	}
+	// With scopes: tabs the three always show, and no tick is asked for
+	m.SetLook(Look{Scopes: "tabs"})
+	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	b.Reset()
+	_ = m.WriteFrame(&b, 3)
+	if f := parse(t, b.String())[0]; f.tick != "" || scopeOf(f) != "repo" {
+		t.Errorf("tabs: tick %q scope %q", f.tick, scopeOf(f))
+	}
+}
+
+func TestTickMessage(t *testing.T) {
+	var got []tea.Msg
+	readMessages(strings.NewReader("4 tick\n"), func(m tea.Msg) { got = append(got, m) })
+	if fmt.Sprint(got) != fmt.Sprint([]tea.Msg{TickMsg{}, seqMsg(4)}) {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestScopeFlashNarrow(t *testing.T) {
+	// On a narrow screen the place gives way to the three scopes
+	m := New(Of(commands), history.Repo, "", 60, 30)
+	m.SetPlace(history.Where{Dir: "/x", Repo: "github.com/someone/a-long-repository-name"})
+	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	title := plain(m.layout()[0])
+	if !strings.HasSuffix(title, " global │ dir │ repo ") || strings.Contains(title, "someone") {
+		t.Errorf("%q", title)
 	}
 }

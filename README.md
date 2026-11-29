@@ -76,7 +76,7 @@ ui:
   columns: [place, time] # what the right column shows, in order; [] for nothing
   day_headings: true     # divide the list into days
   cursor_row: true       # paint the selected row
-  scopes: name           # show the scope's name, or all three scopes with tabs
+  scopes: name           # the scope's name (all three for a moment as it changes), or all three always with tabs
   mouse: true            # take the mouse while the search is open
   vim:
     enabled: false       # vim mode: insert, normal and visual
