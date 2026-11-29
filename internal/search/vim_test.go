@@ -290,7 +290,7 @@ func TestVimFrom(t *testing.T) {
 	if on, normal, err := VimFrom(config.Vim{}); on || normal || err != nil {
 		t.Errorf("none: %v %v %v", on, normal, err)
 	}
-	if _, _, err := VimFrom(config.Vim{Start: "visual"}); err == nil || !strings.Contains(err.Error(), `ui.vim.start: unknown value "visual" (insert, normal)`) {
+	if _, _, err := VimFrom(config.Vim{Start: "visual"}); err == nil || !strings.Contains(err.Error(), `controls.vim.start: unknown value "visual" (insert, normal)`) {
 		t.Errorf("unknown: %v", err)
 	}
 }

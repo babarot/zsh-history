@@ -120,14 +120,16 @@ func keyName(k tea.KeyPressMsg) string {
 // vimKey handles a key in vim mode.
 func (m *Model) vimKey(k tea.KeyPressMsg) {
 	v := &m.vs
-	// In insert only the keys that edit the query are made again by .:
-	// not the scope, hiding, or moving in the list
-	if v.inserting && !v.replaying && editsQuery(keyName(k)) {
+	km := m.keys()
+	// In insert only the keys that edit the query, and the one that ends
+	// the change, are made again by .: not the scope, hiding, or moving in
+	// the list, whichever keys those are on
+	if v.inserting && !v.replaying && (km.isNormal(k.String()) || !listAction(km.mainAction(k.String()))) {
 		v.cmd = append(v.cmd, k)
 	}
 	switch v.mode {
 	case modeInsert:
-		if keyName(k) == "esc" {
+		if km.isNormal(k.String()) {
 			m.toNormal()
 			return
 		}
@@ -148,7 +150,7 @@ func (m *Model) vimKey(k tea.KeyPressMsg) {
 			switch {
 			case v.pending == "" && isCountDigit(name, v.count):
 				v.countKeys = append(v.countKeys, k)
-			case editsQuery(name) && (v.pending != "" || name != "j" && name != "k"):
+			case v.pending != "" || km.isNormal(k.String()) || !listAction(km.vimAction(k.String())):
 				v.cmd = append(append(v.cmd, v.countKeys...), k)
 				v.countKeys = nil
 			default:
@@ -157,16 +159,6 @@ func (m *Model) vimKey(k tea.KeyPressMsg) {
 		}
 		m.visualKey(k)
 	}
-}
-
-// editsQuery reports whether a key of insert edits the query rather than
-// acting on the list or ending the search.
-func editsQuery(name string) bool {
-	switch name {
-	case "ctrl+r", "ctrl+x", "up", "down", "ctrl+p", "ctrl+n", "pgup", "pgdown", "enter", "ctrl+c":
-		return false
-	}
-	return true
 }
 
 // pasteStart starts a paste that comes as keys: outside insert it is a
@@ -304,46 +296,15 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 		v.count = min(maxCount, v.count*10+int(name[0]-'0'))
 		return
 	}
-	switch name {
-	case "esc", "ctrl+c":
-		if v.op != 0 || v.count != 0 {
+	// The keys of the list and the search come before vim's grammar
+	if a := m.keys().vimAction(k.String()); a != "" {
+		if a == actCancel && (v.op != 0 || v.count != 0) {
+			// As in vim: what waits is dropped first
 			v.op, v.count = 0, 0
 			m.idle()
 			return
 		}
-		m.key(tea.KeyPressMsg{Code: tea.KeyEscape})
-		return
-	case "enter", "ctrl+r", "ctrl+x", "pgup", "pgdown":
-		v.op, v.count = 0, 0
-		m.idle()
-		m.key(k)
-		return
-	case "ctrl+b", "ctrl+f":
-		v.op, v.count = 0, 0
-		m.idle()
-		code := tea.KeyPgUp
-		if name == "ctrl+f" {
-			code = tea.KeyPgDown
-		}
-		m.key(tea.KeyPressMsg{Code: code})
-		return
-	case "j", "down", "k", "up":
-		n := v.take()
-		v.op = 0
-		m.idle()
-		code := tea.KeyDown
-		if name == "k" || name == "up" {
-			code = tea.KeyUp
-		}
-		for range n {
-			m.key(tea.KeyPressMsg{Code: code})
-		}
-		return
-	case "G":
-		v.op, v.count = 0, 0
-		m.idle()
-		m.match()
-		m.sel = max(0, len(m.matches)-1)
+		m.listDo(a)
 		return
 	}
 	if v.op != 0 {
@@ -477,19 +438,36 @@ func (m *Model) normalKey(k tea.KeyPressMsg) {
 	}
 }
 
+// listDo does an action on the list or the search from normal or visual:
+// up and down as many times as the count, the rest once.
+func (m *Model) listDo(a action) {
+	v := &m.vs
+	n := 1
+	if a == actUp || a == actDown {
+		n = v.take()
+	}
+	v.op, v.count = 0, 0
+	m.idle()
+	for range n {
+		m.do(a)
+	}
+}
+
 // pendingKey takes the key a g, f t F T, r or text object waits for.
 func (m *Model) pendingKey(name string) {
 	v := &m.vs
 	p := v.pending
 	v.pending = ""
-	if name == "esc" || name == "ctrl+c" {
+	// A key that types a character is the argument f, t or r waits for,
+	// even when it is a cancel key too
+	if name == "esc" || m.keys().vimAction(name) == actCancel && len([]rune(name)) != 1 {
 		v.op, v.count = 0, 0
 		m.idle()
 		return
 	}
 	switch {
 	case p == "g":
-		if name == "g" {
+		if name == "g" && m.keys().vimAction("gg") == actTop {
 			m.match()
 			m.sel = 0
 		}
@@ -695,10 +673,16 @@ func (m *Model) visualKey(k tea.KeyPressMsg) {
 		return
 	}
 	s, e := m.selection()
-	switch name {
-	case "esc":
+	if m.keys().isNormal(k.String()) {
 		m.toNormal()
 		m.idle()
+		return
+	}
+	if a := m.keys().vimAction(k.String()); a != "" {
+		m.listDo(a)
+		return
+	}
+	switch name {
 	case "v", "V":
 		mode := modeVisual
 		if name == "V" {
@@ -709,19 +693,6 @@ func (m *Model) visualKey(k tea.KeyPressMsg) {
 			m.idle()
 		} else {
 			v.mode = mode
-		}
-	case "ctrl+c", "enter", "ctrl+r", "ctrl+x", "pgup", "pgdown":
-		v.count = 0
-		m.key(k)
-	case "j", "down", "k", "up":
-		n := max(1, v.count)
-		v.count = 0
-		code := tea.KeyDown
-		if name == "k" || name == "up" {
-			code = tea.KeyUp
-		}
-		for range n {
-			m.key(tea.KeyPressMsg{Code: code})
 		}
 	case "o":
 		v.anchor, m.pos = m.pos, v.anchor

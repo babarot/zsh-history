@@ -34,8 +34,9 @@ type Model struct {
 	// flashUntil is when the three scopes, shown as the scope changed,
 	// give way to the name of the one in use
 	flashUntil time.Time
-	// vs is vim mode's state
+	// vs is vim mode's state, km the keys; nil for the defaults
 	vs vimState
+	km *keymap
 	// mouse is whether the mouse is on; ask makes the next frame ask where
 	// the cursor is, and anchor is where the command line was found
 	mouse  bool
@@ -243,21 +244,38 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		}
 		return
 	}
-	switch k.String() {
-	case "esc", "ctrl+c", "enter", "up", "ctrl+p", "down", "ctrl+n", "pgup", "pgdown", "ctrl+x":
-		// Keys that use the candidates see them matched to the query
+	if a := m.keys().mainAction(k.String()); a != "" {
+		m.do(a)
+		return
+	}
+	m.insert(k.Text)
+}
+
+// keys is the keymap of the search: the config's, or the defaults.
+func (m *Model) keys() *keymap {
+	if m.km == nil {
+		m.km = defaultKeymap()
+	}
+	return m.km
+}
+
+// do does an action. The keys, the mouse and vim's normal all come here,
+// so that what an action does never depends on which key it is on.
+func (m *Model) do(a action) {
+	if listAction(a) {
+		// Actions on the candidates see them matched to the query
 		m.match()
 	}
-	switch k.String() {
-	case "esc", "ctrl+c":
+	switch a {
+	case actCancel:
 		m.done = true
-	case "enter":
+	case actAccept:
 		m.done, m.accepted = true, true
 		m.result = string(m.query)
 		if len(m.matches) > 0 {
 			m.result = m.matches[m.sel].Text
 		}
-	case "ctrl+x":
+	case actHide:
 		// The record is written here, not in a Cmd, so that the frame for
 		// this key shows the command gone
 		if m.hide == nil || len(m.matches) == 0 {
@@ -274,53 +292,57 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		m.stale = true
 		m.match()
 		m.sel = min(sel, max(0, len(m.matches)-1))
-	case "ctrl+r":
+	case actScope:
 		// The key that opened the search, pressed again, as in atuin. The
 		// three show for a moment, so that one sees where it went
 		m.nextScope()
 		m.flashScopes()
-	case "up", "ctrl+p":
+	case actUp:
 		m.sel = max(0, m.sel-1)
-	case "down", "ctrl+n":
+	case actDown:
 		m.sel = max(0, min(len(m.matches)-1, m.sel+1))
-	case "pgup":
+	case actPageUp:
 		m.sel = max(0, m.sel-m.rows)
-	case "pgdown":
+	case actPageDown:
 		m.sel = max(0, min(len(m.matches)-1, m.sel+m.rows))
-	case "left", "ctrl+b":
+	case actTop:
+		m.sel = 0
+	case actBottom:
+		m.sel = max(0, len(m.matches)-1)
+	case actLeft:
 		m.pos = max(0, m.pos-1)
-	case "right", "ctrl+f":
+	case actRight:
 		m.pos = min(len(m.query), m.pos+1)
-	case "alt+b":
+	case actWordLeft:
 		m.pos = wordStart(m.query, m.pos)
-	case "alt+f":
+	case actWordRight:
 		m.pos = wordEnd(m.query, m.pos)
-	case "alt+d":
+	case actDeleteWord:
 		m.query = slices.Delete(m.query, m.pos, wordEnd(m.query, m.pos))
 		m.filter()
-	case "home", "ctrl+a":
+	case actLineStart:
 		m.pos = 0
-	case "end", "ctrl+e":
+	case actLineEnd:
 		m.pos = len(m.query)
-	case "backspace":
+	case actDeleteBack:
 		if m.pos > 0 {
 			m.query = slices.Delete(m.query, m.pos-1, m.pos)
 			m.pos--
 			m.filter()
 		}
-	case "delete":
+	case actDelete:
 		if m.pos < len(m.query) {
 			m.query = slices.Delete(m.query, m.pos, m.pos+1)
 			m.filter()
 		}
-	case "ctrl+u":
+	case actDeleteToStart:
 		m.query = slices.Delete(m.query, 0, m.pos)
 		m.pos = 0
 		m.filter()
-	case "ctrl+k":
+	case actDeleteToEnd:
 		m.query = m.query[:m.pos]
 		m.filter()
-	case "ctrl+w":
+	case actDeleteWordBack:
 		i := m.pos
 		for i > 0 && unicode.IsSpace(m.query[i-1]) {
 			i--
@@ -331,8 +353,6 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		m.query = slices.Delete(m.query, i, m.pos)
 		m.pos = i
 		m.filter()
-	default:
-		m.insert(k.Text)
 	}
 }
 

@@ -21,24 +21,30 @@ func loadLook() (search.Look, error) {
 type ui struct {
 	look               search.Look
 	mouse, vim, normal bool
+	keys               search.Keymap
 }
 
 // loadUI is the config's ui, with the defaults where it is wrong.
 func loadUI() (ui, error) {
-	u := ui{look: search.DefaultLook, mouse: true}
+	u := ui{look: search.DefaultLook, mouse: true, keys: search.DefaultKeys()}
 	path, err := config.Path()
 	if err != nil {
+		u.keys = search.KeysWithoutHide()
 		return u, err
 	}
 	c, err := config.Load(path)
 	if err != nil {
+		// A file that cannot be read has keys that cannot be known: hide
+		// may have been moved elsewhere
+		u.keys = search.KeysWithoutHide()
 		return u, err
 	}
-	u.mouse = c.UI.Mouse == nil || *c.UI.Mouse
-	var vimErr error
-	u.vim, u.normal, vimErr = search.VimFrom(c.UI.Vim)
+	u.mouse = c.Controls.Mouse == nil || *c.Controls.Mouse
+	var vimErr, keysErr error
+	u.vim, u.normal, vimErr = search.VimFrom(c.Controls.Vim)
+	u.keys, keysErr = search.KeysFrom(c.Controls.Keys, c.Controls.Vim.Keys)
 	u.look, err = search.LookFrom(c.UI)
-	if err = errors.Join(err, vimErr); err != nil {
+	if err = errors.Join(err, vimErr, keysErr); err != nil {
 		return u, &configError{path: path, err: err}
 	}
 	return u, nil
