@@ -19,7 +19,8 @@ const EnvConfig = "ZHIST_CONFIG"
 // Config is the config file. A key left out is nil or empty, so that the
 // one who uses it keeps the default.
 type Config struct {
-	UI UI `yaml:"ui"`
+	UI       UI       `yaml:"ui"`
+	Controls Controls `yaml:"controls"`
 }
 
 // UI is how the search looks.
@@ -31,8 +32,12 @@ type UI struct {
 	DayHeadings *bool     `yaml:"day_headings"`
 	CursorRow   *bool     `yaml:"cursor_row"`
 	Scopes      string    `yaml:"scopes"`
-	Mouse       *bool     `yaml:"mouse"`
-	Vim         Vim       `yaml:"vim"`
+}
+
+// Controls is how the search is driven: the mouse, the keys, vim mode.
+type Controls struct {
+	Mouse *bool `yaml:"mouse"`
+	Vim   Vim   `yaml:"vim"`
 	// Keys are the keys of the default mode and vim's insert, by action
 	Keys map[string][]string `yaml:"keys"`
 }

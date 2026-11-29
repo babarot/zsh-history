@@ -39,10 +39,10 @@ func loadUI() (ui, error) {
 		u.keys = search.KeysWithoutHide()
 		return u, err
 	}
-	u.mouse = c.UI.Mouse == nil || *c.UI.Mouse
+	u.mouse = c.Controls.Mouse == nil || *c.Controls.Mouse
 	var vimErr, keysErr error
-	u.vim, u.normal, vimErr = search.VimFrom(c.UI.Vim)
-	u.keys, keysErr = search.KeysFrom(c.UI.Keys, c.UI.Vim.Keys)
+	u.vim, u.normal, vimErr = search.VimFrom(c.Controls.Vim)
+	u.keys, keysErr = search.KeysFrom(c.Controls.Keys, c.Controls.Vim.Keys)
 	u.look, err = search.LookFrom(c.UI)
 	if err = errors.Join(err, vimErr, keysErr); err != nil {
 		return u, &configError{path: path, err: err}

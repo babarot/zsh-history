@@ -61,7 +61,7 @@ func TestKeysWrittenBeatsDefault(t *testing.T) {
 func TestKeysVim(t *testing.T) {
 	m := keysModel(t, nil, map[string][]string{"down": {"ctrl+j"}, "normal": {"ctrl+o"}, "top": {}}, true)
 	f := run(t, m, "\x0f", "\x0a", "g", "g")
-	// ctrl+o leaves insert (esc, no longer normal, cancels as ui.keys has it)
+	// ctrl+o leaves insert (esc, no longer normal, cancels as controls.keys has it)
 	if !strings.Contains(f[1].rows[0], "NORMAL") {
 		t.Fatalf("ctrl+o: title %q", f[1].rows[0])
 	}
@@ -114,14 +114,14 @@ func TestKeysErrors(t *testing.T) {
 		keys, vim map[string][]string
 		want      string
 	}{
-		{map[string][]string{"hid": {"ctrl+x"}}, nil, `ui.keys: unknown action "hid"`},
-		{map[string][]string{"hide": {"shift+enter"}}, nil, `ui.keys.hide: "shift+enter" is not a key a terminal sends`},
+		{map[string][]string{"hid": {"ctrl+x"}}, nil, `controls.keys: unknown action "hid"`},
+		{map[string][]string{"hide": {"shift+enter"}}, nil, `controls.keys.hide: "shift+enter" is not a key a terminal sends`},
 		{map[string][]string{"hide": {"alt+["}}, nil, `"alt+[" is not a key`},
-		{map[string][]string{"hide": {"j"}}, nil, `ui.keys.hide: "j" types text`},
+		{map[string][]string{"hide": {"j"}}, nil, `controls.keys.hide: "j" types text`},
 		{map[string][]string{"scope": {"space"}}, nil, `"space" types text`},
 		{map[string][]string{"hide": {"ctrl+g"}, "scope": {"ctrl+g"}}, nil, `"ctrl+g" is written for both`},
 		{map[string][]string{"hide": {"ctrl+m"}, "accept": {"enter"}}, nil, `"enter" is written for both`},
-		{nil, map[string][]string{"down": {"w"}}, `ui.vim.keys.down: "w" is a key of vim's grammar`},
+		{nil, map[string][]string{"down": {"w"}}, `controls.vim.keys.down: "w" is a key of vim's grammar`},
 		{nil, map[string][]string{"down": {"jj"}}, `only gg, for top`},
 		{nil, map[string][]string{"normal": {"q"}}, `"q" types text in insert`},
 		{nil, map[string][]string{"top": {"left"}}, `"left" is a key of vim's grammar`},

@@ -162,7 +162,7 @@ func flowControlCheck() *check {
 		return nil
 	}
 	var taken []string
-	for section, keys := range map[string]map[string][]string{"ui.keys": c.UI.Keys, "ui.vim.keys": c.UI.Vim.Keys} {
+	for section, keys := range map[string]map[string][]string{"controls.keys": c.Controls.Keys, "controls.vim.keys": c.Controls.Vim.Keys} {
 		for action, ks := range keys {
 			for _, k := range ks {
 				if k == "ctrl+s" || k == "ctrl+q" {

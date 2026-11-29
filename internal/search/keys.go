@@ -9,7 +9,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// The keys of the search, which ui.keys and ui.vim.keys in the config
+// The keys of the search, which controls.keys and controls.vim.keys in the config
 // change: each key is looked up for an action first, and the search does
 // the action. Vim's grammar (motions, operators, text objects, counts) is
 // not among them; it keeps its keys.
@@ -54,7 +54,7 @@ func listAction(a action) bool {
 }
 
 // The default keys, as 40-keys settled them: of the default mode and
-// vim's insert (ui.keys), and of vim (ui.vim.keys), where normal leaves
+// vim's insert (controls.keys), and of vim (controls.vim.keys), where normal leaves
 // insert and visual and the rest act in normal and visual.
 var (
 	defaultKeys = map[action][]string{
@@ -110,7 +110,7 @@ func (k *keymap) mainAction(name string) action { return k.main[name] }
 func (k *keymap) vimAction(name string) action  { return k.vim[name] }
 func (k *keymap) isNormal(name string) bool     { return k.normal[name] }
 
-// KeysFrom is the keys the config's ui.keys and ui.vim.keys give the
+// KeysFrom is the keys the config's controls.keys and controls.vim.keys give the
 // search, over the defaults. On an error, which names the key, it gives
 // the defaults, but with hide on no key: one who moved hide elsewhere would
 // otherwise find it, hard to undo, on a key they meant for something else.
@@ -153,7 +153,7 @@ func defaultKeymap() *keymap {
 // actions of a mode is an error.
 func buildKeymap(written, vimWritten map[string][]string) (*keymap, error) {
 	var errs []string
-	main, vimKeys := resolve("ui.keys", defaultKeys, written, false, &errs), resolve("ui.vim.keys", defaultVimKeys, vimWritten, true, &errs)
+	main, vimKeys := resolve("controls.keys", defaultKeys, written, false, &errs), resolve("controls.vim.keys", defaultVimKeys, vimWritten, true, &errs)
 	km := &keymap{main: map[string]action{}, vim: map[string]action{}, normal: map[string]bool{}, first: map[action]string{}, vimFirst: map[action]string{}}
 	add := func(into map[string]action, first map[action]string, keys map[action][]string, section string) {
 		for _, a := range slices.Sorted(maps.Keys(keys)) {
@@ -172,8 +172,8 @@ func buildKeymap(written, vimWritten map[string][]string) (*keymap, error) {
 			}
 		}
 	}
-	add(km.main, km.first, main, "ui.keys")
-	add(km.vim, km.vimFirst, vimKeys, "ui.vim.keys")
+	add(km.main, km.first, main, "controls.keys")
+	add(km.vim, km.vimFirst, vimKeys, "controls.vim.keys")
 	for i, k := range vimKeys[actNormal] {
 		if i == 0 {
 			km.vimFirst[actNormal] = k
@@ -188,7 +188,7 @@ func buildKeymap(written, vimWritten map[string][]string) (*keymap, error) {
 
 // resolve is the keys of each action of a section: the defaults, those
 // written in their place, and the written keys taken from the unwritten
-// actions that had them. In ui.vim.keys, normal and the rest never take
+// actions that had them. In controls.vim.keys, normal and the rest never take
 // keys from each other: normal wins where both act (2.1 of the design).
 func resolve(section string, defaults map[action][]string, written map[string][]string, vim bool, errs *[]string) map[action][]string {
 	keys := map[action][]string{}

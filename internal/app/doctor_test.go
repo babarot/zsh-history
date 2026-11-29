@@ -115,10 +115,11 @@ func TestDoctorConfig(t *testing.T) {
 		{"valid", "ui:\n  theme: nord\n", 0, "is valid"},
 		{"unknown key", "ui:\n  tint: red\n", 1, "tint"},
 		{"unknown value", "ui:\n  theme: solarized\n", 1, `ui.theme: unknown value "solarized"`},
-		{"unknown vim start", "ui:\n  vim:\n    start: visual\n", 1, `ui.vim.start: unknown value "visual"`},
-		{"vim as a bool", "ui:\n  vim: true\n", 1, "[2:"},
-		{"unknown key action", "ui:\n  keys:\n    hid: [ctrl+x]\n", 1, `ui.keys: unknown action "hid"`},
-		{"flow control key", "ui:\n  keys:\n    hide: [ctrl+s]\n", 0, "flow control"},
+		{"unknown vim start", "controls:\n  vim:\n    start: visual\n", 1, `controls.vim.start: unknown value "visual"`},
+		{"keys under ui", "ui:\n  keys:\n    hide: [ctrl+x]\n", 1, "keys"},
+		{"vim as a bool", "controls:\n  vim: true\n", 1, "[2:"},
+		{"unknown key action", "controls:\n  keys:\n    hid: [ctrl+x]\n", 1, `controls.keys: unknown action "hid"`},
+		{"flow control key", "controls:\n  keys:\n    hide: [ctrl+s]\n", 0, "flow control"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			doctorEnv(t, "share_history extended_history hist_save_by_copy", "record search", "truecolor")
@@ -147,7 +148,7 @@ func TestShortConfigError(t *testing.T) {
 
 func TestBrokenConfigUnbindsHide(t *testing.T) {
 	doctorEnv(t, "share_history", "record search", "truecolor")
-	if err := os.WriteFile(os.Getenv("ZHIST_CONFIG"), []byte("ui:\n  keys: [\n"), 0o600); err != nil {
+	if err := os.WriteFile(os.Getenv("ZHIST_CONFIG"), []byte("controls:\n  keys: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	u, err := loadUI()

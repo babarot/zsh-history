@@ -60,13 +60,13 @@ zhist needs zsh to save each command as it runs, which `setopt share_history`, `
 | `←` `→` `^B` `^F`, `alt+b` `alt+f`, `Home` `End` `^A` `^E` | move in the query by a character, a word, or to an end |
 | `Backspace` `Delete`, `^W` `alt+d`, `^U` `^K` | delete a character, a word, or to an end |
 
-With `ui.vim.enabled: true` in the config, the search opens in insert (or in normal, with `ui.vim.start: normal`), where the keys are the same but `Esc` goes to normal. Normal moves the list with `j` `k`, `gg` `G` and `^B` `^F`, and edits the query as vim does: motions (`h` `l` `w` `b` `e` `W` `B` `E` `0` `^` `$` `f` `t` `F` `T` `;` `,`), operators with them (`d` `c` `y`, `dd` `cc` `yy`, `D` `C`), text objects (`iw` `aw` `iW` `aW`, quotes and brackets), `x` `X` `s` `S` `r` `~` `p` `P` `u` `.`, counts, and `i` `a` `I` `A` to insert. `v` and `V` select a part of the query or all of it. `Esc` in normal cancels the search; `Enter`, `^R` and `^X` work in every mode. There is no redo, since `^R` is the scope.
+With `controls.vim.enabled: true` in the config, the search opens in insert (or in normal, with `controls.vim.start: normal`), where the keys are the same but `Esc` goes to normal. Normal moves the list with `j` `k`, `gg` `G` and `^B` `^F`, and edits the query as vim does: motions (`h` `l` `w` `b` `e` `W` `B` `E` `0` `^` `$` `f` `t` `F` `T` `;` `,`), operators with them (`d` `c` `y`, `dd` `cc` `yy`, `D` `C`), text objects (`iw` `aw` `iW` `aW`, quotes and brackets), `x` `X` `s` `S` `r` `~` `p` `P` `u` `.`, counts, and `i` `a` `I` `A` to insert. `v` and `V` select a part of the query or all of it. `Esc` in normal cancels the search; `Enter`, `^R` and `^X` work in every mode. There is no redo, since `^R` is the scope.
 
 With the mouse, a click selects a command and a click on the selected one puts it on the line; the wheel moves the selection, a click on the scope changes it, and a click on the row that says how many more pages there. While the search is open the terminal sends the mouse to it, so selecting text takes the key your terminal uses to get past that, often shift or option.
 
 ## Config
 
-`~/.config/zhist/config.yaml` (under `$XDG_CONFIG_HOME` when it is set, or the file `$ZHIST_CONFIG` names) sets how the search looks. Every key is optional; a change shows from the next `^R`.
+`~/.config/zhist/config.yaml` (under `$XDG_CONFIG_HOME` when it is set, or the file `$ZHIST_CONFIG` names) sets how the search looks, under `ui`, and how it is driven, under `controls`. Every key is optional; a change shows from the next `^R`.
 
 ```yaml
 ui:
@@ -77,16 +77,17 @@ ui:
   day_headings: true     # divide the list into days
   cursor_row: true       # paint the selected row
   scopes: name           # the scope's name (all three for a moment as it changes), or all three always with tabs
+controls:
   mouse: true            # take the mouse while the search is open
   vim:
     enabled: false       # vim mode: insert, normal and visual
     start: insert        # the mode the search opens in: insert or normal
 ```
 
-`ui.keys` and `ui.vim.keys` change the keys of actions. A list replaces the keys of its action, `[]` leaves it on no key, and a key you write is taken from any action you did not write that had it by default:
+`controls.keys` and `controls.vim.keys` change the keys of actions. A list replaces the keys of its action, `[]` leaves it on no key, and a key you write is taken from any action you did not write that had it by default:
 
 ```yaml
-ui:
+controls:
   keys:                  # the default mode, and vim's insert
     accept: [enter]
     cancel: [esc, ctrl+c]
