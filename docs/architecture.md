@@ -15,6 +15,7 @@ The packages are layered: a package imports only from lower layers, and only the
 | 2 | `internal/search` | The search the zsh widget shows: its state, and the frames that tell ZLE what to show | `internal/config`, `internal/history`, `internal/records` | `charm.land/bubbletea/v2`, `github.com/charmbracelet/ultraviolet`, `github.com/charmbracelet/x/ansi`, `golang.org/x/text` |
 | 3 | `internal/app` | Putting it together: commands and flags, and what each command runs with | `internal/config`, `internal/hash`, `internal/histfile`, `internal/history`, `internal/records`, `internal/search`, `internal/version`, `internal/zsh` | `github.com/spf13/cobra` |
 | 4 | `cmd/zhist` | The zhist command: calls app.Run | `internal/app` | - |
+| 4 | `demo/recording` | The home the README's recording runs in: made-up repositories, history and records | `internal/hash`, `internal/records` | - |
 
 Packages only some may use:
 
@@ -22,6 +23,6 @@ Packages only some may use:
 |---|---|
 | `net` | no package yet |
 | `net/http` | no package yet |
-| `os/exec` | no package yet |
+| `os/exec` | `demo/recording` |
 | `syscall` | `internal/histfile`, `internal/records` |
 <!-- layers:end -->
