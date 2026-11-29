@@ -29,10 +29,14 @@ func loadUI() (ui, error) {
 	u := ui{look: search.DefaultLook, mouse: true, keys: search.DefaultKeys()}
 	path, err := config.Path()
 	if err != nil {
+		u.keys = search.KeysWithoutHide()
 		return u, err
 	}
 	c, err := config.Load(path)
 	if err != nil {
+		// A file that cannot be read has keys that cannot be known: hide
+		// may have been moved elsewhere
+		u.keys = search.KeysWithoutHide()
 		return u, err
 	}
 	u.mouse = c.UI.Mouse == nil || *c.UI.Mouse

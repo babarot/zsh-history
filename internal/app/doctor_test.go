@@ -6,6 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/babarot/zsh-history/internal/history"
+	"github.com/babarot/zsh-history/internal/search"
 )
 
 func doctorEnv(t *testing.T, setopts, hooks, colorterm string) {
@@ -137,5 +142,24 @@ func TestShortConfigError(t *testing.T) {
 	}
 	if got := shortConfigError(errors.New("other")); got != "config: other" {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestBrokenConfigUnbindsHide(t *testing.T) {
+	doctorEnv(t, "share_history", "record search", "truecolor")
+	if err := os.WriteFile(os.Getenv("ZHIST_CONFIG"), []byte("ui:\n  keys: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u, err := loadUI()
+	if err == nil {
+		t.Fatal("no error")
+	}
+	m := search.New(search.Of([]history.Command{{Text: "ls"}}), history.Global, "", 80, 30)
+	hidden := 0
+	m.OnHide(func(history.Command) error { hidden++; return nil }, 0)
+	m.SetKeys(u.keys)
+	m.Update(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
+	if hidden != 0 {
+		t.Errorf("ctrl+x hid with a broken config")
 	}
 }

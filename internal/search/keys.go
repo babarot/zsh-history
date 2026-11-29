@@ -119,7 +119,13 @@ func KeysFrom(keys, vimKeys map[string][]string) (*keymap, error) {
 	if err == nil {
 		return km, nil
 	}
-	km = defaultKeymap()
+	return KeysWithoutHide(), err
+}
+
+// KeysWithoutHide is the default keys with hide on no key: the keys of a
+// config that has an error, whatever the error.
+func KeysWithoutHide() Keymap {
+	km := defaultKeymap()
 	for _, m := range []map[string]action{km.main, km.vim} {
 		for k, a := range m {
 			if a == actHide {
@@ -129,7 +135,7 @@ func KeysFrom(keys, vimKeys map[string][]string) (*keymap, error) {
 	}
 	delete(km.first, actHide)
 	delete(km.vimFirst, actHide)
-	return km, err
+	return km
 }
 
 // SetKeys sets the keys of the search.
