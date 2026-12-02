@@ -57,7 +57,7 @@ zhist needs a terminal with 24-bit color, and zsh saving each command as it runs
 
 The search shows each scope as of this shell's last prompt, as zsh's own history is with `share_history`: what other shells ran since comes once this shell has run a command line, even an empty one. So in a terminal split into panes, the last command run in this pane comes first, not one just run in another.
 
-In `dir` and `repo`, the commands zhist has no record of, such as those from before it was set up, come after, dimmed. `ui.unrecorded: hide` in the [config](#config) leaves them out, while any command run there matches what you typed. A repository is named by its `origin`, as `github.com/owner/name`, so that its clones and worktrees are one; one without `origin` is named by its path.
+In `dir` and `repo`, the commands zhist has no record of, such as those from before it was set up, come after, dimmed. `ui.unrecorded: hide` in the [config](#config) leaves them out, while any command run there matches what you typed. `controls.start_scope: repo` in the [config](#config) opens `^R` in `repo` in a repository, with `origin` or not, and in `global` elsewhere. A repository is named by its `origin`, as `github.com/owner/name`, so that its clones and worktrees are one; one without `origin` is named by its path.
 
 ![In a worktree: ^R shows the scopes and goes from global to dir, this worktree, and to repo, the whole repository](docs/scopes.gif)
 
@@ -118,6 +118,8 @@ ui:
   unrecorded: dim        # the commands with no record in dir and repo: dim, after the others,
                          # or hide, while any run there matches
 controls:
+  start_scope: global    # the scope ^R opens in: global, dir or repo
+                         # (repo opens in global outside a repository)
   mouse: true            # take the mouse while the search is open
   vim:
     enabled: false       # vim mode

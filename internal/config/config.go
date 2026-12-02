@@ -37,10 +37,12 @@ type UI struct {
 	Unrecorded  string    `yaml:"unrecorded"`
 }
 
-// Controls is how the search is driven: the mouse, the keys, vim mode.
+// Controls is how the search is driven: the scope it opens in, the mouse,
+// the keys, vim mode.
 type Controls struct {
-	Mouse *bool `yaml:"mouse"`
-	Vim   Vim   `yaml:"vim"`
+	StartScope string `yaml:"start_scope"`
+	Mouse      *bool  `yaml:"mouse"`
+	Vim        Vim    `yaml:"vim"`
 	// Keys are the keys of the default mode and vim's insert, by action
 	Keys map[string][]string `yaml:"keys"`
 }
