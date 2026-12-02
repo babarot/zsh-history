@@ -48,12 +48,12 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 				return failed{err}
 			}
 			in := func(scope history.Scope) []history.Command { return h.In(scope, where) }
-			m := search.New(in, history.Global, o.query, o.columns, o.lines)
-			m.SetPlace(where)
-			m.SetGlobalDays(h.Timed())
 			// A config with errors still opens the search, with the default
 			// look where it is wrong, so that a typo never takes ^R away
 			u, err := loadUI()
+			m := search.New(in, startScope(u.start, where), o.query, o.columns, o.lines)
+			m.SetPlace(where)
+			m.SetGlobalDays(h.Timed())
 			m.SetLook(u.look)
 			m.SetMouse(u.mouse)
 			m.SetVim(u.vim, u.normal)

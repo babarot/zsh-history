@@ -2,10 +2,12 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/babarot/zsh-history/internal/config"
+	"github.com/babarot/zsh-history/internal/history"
 	"github.com/babarot/zsh-history/internal/search"
 )
 
@@ -23,6 +25,8 @@ type ui struct {
 	vimLook            search.VimLook
 	mouse, vim, normal bool
 	keys               search.Keymap
+	// start is the scope the search opens in, as controls.start_scope
+	start history.Scope
 }
 
 // loadUI is the config's ui, with the defaults where it is wrong.
@@ -41,11 +45,16 @@ func loadUI() (ui, error) {
 		return u, err
 	}
 	u.mouse = c.Controls.Mouse == nil || *c.Controls.Mouse
-	var vimErr, keysErr error
+	var startErr, vimErr, keysErr error
+	if s := c.Controls.StartScope; s != "" {
+		if u.start, startErr = history.ParseScope(s); startErr != nil {
+			startErr = fmt.Errorf("controls.start_scope: unknown value %q (global, dir, repo)", s)
+		}
+	}
 	u.vim, u.normal, u.vimLook, vimErr = search.VimFrom(c.Controls.Vim)
 	u.keys, keysErr = search.KeysFrom(c.Controls.Keys, c.Controls.Vim.Keys)
 	u.look, err = search.LookFrom(c.UI)
-	if err = errors.Join(err, vimErr, keysErr); err != nil {
+	if err = errors.Join(err, startErr, vimErr, keysErr); err != nil {
 		return u, &configError{path: path, err: err}
 	}
 	return u, nil
@@ -73,3 +82,12 @@ type configError struct {
 
 func (e *configError) Error() string { return e.path + ": " + e.err.Error() }
 func (e *configError) Unwrap() error { return e.err }
+
+// startScope is the scope the search opens in: start, but global for repo
+// outside a repository, where repo would have no command run in it.
+func startScope(start history.Scope, where history.Where) history.Scope {
+	if start == history.Repo && where.Repo == "" {
+		return history.Global
+	}
+	return start
+}

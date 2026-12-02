@@ -182,3 +182,38 @@ func TestVimKeysOfOldConfigKeepVim(t *testing.T) {
 		t.Errorf("vim %v, look %+v", u.vim, u.look)
 	}
 }
+
+func TestStartScope(t *testing.T) {
+	for _, tt := range []struct {
+		yaml string
+		repo string
+		want history.Scope
+	}{
+		{"", "github.com/x/a", history.Global},
+		{"controls:\n  start_scope: repo\n", "github.com/x/a", history.Repo},
+		{"controls:\n  start_scope: repo\n", "path:/src/a", history.Repo},
+		{"controls:\n  start_scope: repo\n", "", history.Global},
+		{"controls:\n  start_scope: dir\n", "", history.Dir},
+	} {
+		doctorEnv(t, "share_history", "record search", "truecolor")
+		if err := os.WriteFile(os.Getenv("ZHIST_CONFIG"), []byte(tt.yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		u, err := loadUI()
+		if err != nil {
+			t.Fatalf("%q: %v", tt.yaml, err)
+		}
+		if got := startScope(u.start, history.Where{Dir: "/src/a", Repo: tt.repo}); got != tt.want {
+			t.Errorf("%q in %q: %v, want %v", tt.yaml, tt.repo, got, tt.want)
+		}
+	}
+	// A value it does not know is an error, and global
+	doctorEnv(t, "share_history", "record search", "truecolor")
+	if err := os.WriteFile(os.Getenv("ZHIST_CONFIG"), []byte("controls:\n  start_scope: here\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u, err := loadUI()
+	if err == nil || !strings.Contains(err.Error(), `controls.start_scope: unknown value "here" (global, dir, repo)`) || u.start != history.Global {
+		t.Errorf("start %v, error %v", u.start, err)
+	}
+}
