@@ -25,9 +25,13 @@ type Model struct {
 	// in gives the candidates of a scope
 	in func(history.Scope) []history.Command
 	// hide hides a command for good, and hidden is how many are
-	hide    func(history.Command) error
-	hidden  int
-	failure string
+	hide   func(history.Command) error
+	hidden int
+	// total is how many of all the title counts, and unrecorded how many
+	// commands with no record ui.unrecorded hide leaves out
+	total      int
+	unrecorded int
+	failure    string
 	// notice is about the config, shown for the whole search, unlike
 	// failure, which the next key clears
 	notice string
@@ -135,11 +139,16 @@ func (m *Model) SetLook(l Look) {
 	if slices.Contains(scopeStyles, l.Scopes) {
 		d.Scopes = l.Scopes
 	}
+	if slices.Contains(unrecorded, l.Unrecorded) {
+		d.Unrecorded = l.Unrecorded
+	}
 	if _, ok := themes[l.Theme]; ok {
 		d.Theme = l.Theme
 	}
 	d.DayHeadings, d.CursorRow = l.DayHeadings, l.CursorRow
 	m.look, m.items = d, nil
+	// Unrecorded decides the candidates
+	m.filter()
 }
 
 // SetGlobalDays divides global into days too, as dir and repo are, for a
@@ -183,6 +192,16 @@ func (m *Model) match() {
 	}
 	m.stale = false
 	m.matches = history.Match(m.all, string(m.query))
+	m.total, m.unrecorded = len(m.all), 0
+	if m.look.Unrecorded == "hide" && m.scope != history.Global {
+		// Those with no record go while any run here matches, so that a
+		// place with none, as a repository just cloned, still lists them
+		if run := history.Recorded(m.matches); len(run) > 0 {
+			m.matches = run
+			m.total = len(history.Recorded(m.all))
+			m.unrecorded = len(m.all) - m.total
+		}
+	}
 	m.sel, m.view = 0, 0
 	m.items = nil
 }

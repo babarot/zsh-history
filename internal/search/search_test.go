@@ -302,6 +302,39 @@ func TestUnknownInScope(t *testing.T) {
 	}
 }
 
+func TestHideUnrecorded(t *testing.T) {
+	hide := func(scope history.Scope, query string) *Model {
+		m := New(Of(commands), scope, query, 80, 30)
+		l := DefaultLook
+		l.Unrecorded = "hide"
+		m.SetLook(l)
+		return m
+	}
+	// In dir, those with no record go, and the title says how many
+	f := run(t, hide(history.Dir, ""))
+	if g := texts(f[0].rows); strings.Join(g, "|") != "git status|git log --oneline" {
+		t.Errorf("dir: %q", f[0].rows)
+	}
+	if !strings.Contains(f[0].rows[0], "2 of 2 ⋅ 3 no record") {
+		t.Errorf("title %q", f[0].rows[0])
+	}
+	// A query that only they match lists them, dimmed, as dim does
+	f = run(t, hide(history.Dir, "make"))
+	if g := texts(f[0].rows); strings.Join(g, "|") != "make test" || !strings.Contains(f[0].rows[0], "1 of 5") || strings.Contains(f[0].rows[0], "no record") {
+		t.Errorf("only unrecorded match: %q", f[0].rows)
+	}
+	// Typing a query that a command run here matches hides them again
+	f = run(t, hide(history.Dir, ""), "l", "o", "g")
+	if g := texts(f[3].rows); strings.Join(g, "|") != "git log --oneline" {
+		t.Errorf("after typing: %q", f[3].rows)
+	}
+	// Global has no unrecorded: every command
+	f = run(t, hide(history.Global, ""))
+	if len(texts(f[0].rows)) != len(commands) || strings.Contains(f[0].rows[0], "no record") {
+		t.Errorf("global: %q", f[0].rows)
+	}
+}
+
 // TestHighlight checks that each region falls on the text it styles: the
 // regions count characters from the start of BUFFER, then POSTDISPLAY with
 // a newline before each row.

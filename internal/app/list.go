@@ -31,6 +31,8 @@ type listOptions struct {
 	repo   string
 	query  string
 	format string
+	// unrecorded is dim or hide, as the config's ui.unrecorded
+	unrecorded string
 }
 
 func newListCommand(stdout io.Writer) *cobra.Command {
@@ -42,6 +44,8 @@ func newListCommand(stdout io.Writer) *cobra.Command {
 
 In the scopes dir and repo, the commands run there come first, the one run
 there last first, and after them the commands zhist has no record of.
+--unrecorded hide leaves those out, as ui.unrecorded hide does in the
+search: while any command run there matches the query.
 
 text prints a command a line, with backslashes, tabs and newlines in it as \\,
 \t and \n. tsv prints, tab-separated, 1 when the command was run in the scope
@@ -61,6 +65,7 @@ command written as in text.`,
 	flags.StringVar(&o.repo, "repo", "", "the repository of the scope repo, as the records name it (default $"+EnvRepo+")")
 	flags.StringVar(&o.query, "query", "", "words each command must hold; upper case only matches upper case")
 	flags.StringVar(&o.format, "format", "text", "text or tsv")
+	flags.StringVar(&o.unrecorded, "unrecorded", "dim", "in dir and repo, the commands with no record: dim lists them after the others, hide leaves them out")
 	return cmd
 }
 
@@ -72,6 +77,9 @@ func (o listOptions) run(stdout io.Writer) error {
 	if o.format != "text" && o.format != "tsv" {
 		return fmt.Errorf("unknown format %q: use text or tsv", o.format)
 	}
+	if o.unrecorded != "dim" && o.unrecorded != "hide" {
+		return fmt.Errorf("unknown value %q for --unrecorded: use dim or hide", o.unrecorded)
+	}
 	where, err := o.where()
 	if err != nil {
 		return failed{err}
@@ -81,7 +89,11 @@ func (o listOptions) run(stdout io.Writer) error {
 		return failed{err}
 	}
 	w := bufio.NewWriter(stdout)
-	for _, c := range history.Match(h.In(scope, where), o.query) {
+	commands := history.Match(h.In(scope, where), o.query)
+	if run := history.Recorded(commands); o.unrecorded == "hide" && scope != history.Global && len(run) > 0 {
+		commands = run
+	}
+	for _, c := range commands {
 		if o.format == "tsv" {
 			in := "0"
 			if c.InScope {

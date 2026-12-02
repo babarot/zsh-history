@@ -59,6 +59,11 @@ func TestList(t *testing.T) {
 		{"repo from the shell", []string{"--scope", "repo"}, "github.com/x/a", "go test ./...\ngit status\nls\n"},
 		{"repo given", []string{"--scope", "repo", "--repo", "github.com/x/a"}, "github.com/y/other", "go test ./...\ngit status\nls\n"},
 		{"repo outside one", []string{"--scope", "repo"}, "", "ls\n"},
+		{"dir, unrecorded hidden", []string{"--scope", "dir", "--dir", "/src/a", "--unrecorded", "hide"}, "", "git status\n"},
+		{"repo, unrecorded hidden", []string{"--scope", "repo", "--unrecorded", "hide"}, "github.com/x/a", "go test ./...\ngit status\n"},
+		{"unrecorded hidden, none run here", []string{"--scope", "repo", "--unrecorded", "hide"}, "", "ls\n"},
+		{"unrecorded hidden, only they match", []string{"--scope", "dir", "--dir", "/src/a", "--unrecorded", "hide", "--query", "ls"}, "", "ls\n"},
+		{"global, unrecorded hidden", []string{"--unrecorded", "hide"}, "", "go test ./...\nmake\\n  test\nls\ngit status\n"},
 		{"query", []string{"--query", "GO"}, "", ""},
 		{"query folds", []string{"--query", "t s"}, "", "go test ./...\nmake\\n  test\ngit status\n"},
 		{"tsv", []string{"--scope", "dir", "--dir", "/src/a", "--format", "tsv"}, "", "1\t1\t" + hash.Sum("git status") + "\tgit status\n0\t0\t" + hash.Sum("ls") + "\tls\n"},
@@ -113,7 +118,7 @@ func TestListFails(t *testing.T) {
 			t.Errorf("exit %d, stderr %q", code, stderr)
 		}
 	})
-	for _, args := range [][]string{{"list", "--scope", "all"}, {"list", "--format", "json"}} {
+	for _, args := range [][]string{{"list", "--scope", "all"}, {"list", "--format", "json"}, {"list", "--unrecorded", "show"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			setup(t, "ls\n", "")
 			if _, _, code := zhist(t, args...); code != 2 {

@@ -59,13 +59,17 @@ type Look struct {
 	// while they show; name shows the name, and the key goes to the next at
 	// once; tabs shows the three always, the one in use set off
 	Scopes string
+	// Unrecorded is how dir and repo show the commands zhist has no record
+	// of: dim, after the others and dimmed, or hide, left out while any
+	// command run there matches the query
+	Unrecorded string
 	// Theme names the palette: tokyonight, catppuccin, dracula, nord or
 	// gruvbox
 	Theme string
 }
 
 // DefaultLook is the look without a config.
-var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Scopes: "menu", Theme: "tokyonight"}
+var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Scopes: "menu", Unrecorded: "dim", Theme: "tokyonight"}
 
 // VimLook is how vim mode shows, as the config's controls.vim sets it.
 // DefaultVimLook is what it is without one.
@@ -233,7 +237,10 @@ func (m *Model) title(w int) []seg {
 
 // titleLeft is the title's start: zhist and the counts.
 func (m *Model) titleLeft() []seg {
-	left := []seg{{" ", style{}}, {"zhist", style{fg: m.th().Title, bold: true}}, {fmt.Sprintf("  %d of %d", len(m.matches), len(m.all)), fg(m.th().Desc)}}
+	left := []seg{{" ", style{}}, {"zhist", style{fg: m.th().Title, bold: true}}, {fmt.Sprintf("  %d of %d", len(m.matches), m.total), fg(m.th().Desc)}}
+	if m.unrecorded > 0 {
+		left = append(left, seg{fmt.Sprintf(" ⋅ %d no record", m.unrecorded), fg(m.th().Desc)})
+	}
 	if m.hidden > 0 {
 		left = append(left, seg{fmt.Sprintf(" ⋅ %d hidden", m.hidden), fg(m.th().Desc)})
 	}
