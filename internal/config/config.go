@@ -34,6 +34,7 @@ type UI struct {
 	DayHeadings *bool     `yaml:"day_headings"`
 	CursorRow   *bool     `yaml:"cursor_row"`
 	Scopes      string    `yaml:"scopes"`
+	Unrecorded  string    `yaml:"unrecorded"`
 }
 
 // Controls is how the search is driven: the mouse, the keys, vim mode.

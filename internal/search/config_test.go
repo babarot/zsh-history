@@ -11,11 +11,11 @@ import (
 func TestLookFrom(t *testing.T) {
 	no := false
 	cols := []string{"time", "place"}
-	l, err := LookFrom(config.UI{Theme: "nord", Syntax: "none", Match: "color", Columns: &cols, DayHeadings: &no, Scopes: "tabs"})
+	l, err := LookFrom(config.UI{Theme: "nord", Syntax: "none", Match: "color", Columns: &cols, DayHeadings: &no, Scopes: "tabs", Unrecorded: "hide"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Theme != "nord" || l.Syntax != "none" || l.Match != "color" || !slices.Equal(l.Columns, cols) || l.DayHeadings || !l.CursorRow || l.Scopes != "tabs" {
+	if l.Theme != "nord" || l.Syntax != "none" || l.Match != "color" || !slices.Equal(l.Columns, cols) || l.DayHeadings || !l.CursorRow || l.Scopes != "tabs" || l.Unrecorded != "hide" {
 		t.Errorf("%+v", l)
 	}
 	// Nothing set: the default
@@ -31,17 +31,17 @@ func TestLookFrom(t *testing.T) {
 
 func TestLookFromErrors(t *testing.T) {
 	bad := []string{"place", "count", "place"}
-	l, err := LookFrom(config.UI{Theme: "solarized", Match: "backdrop", Columns: &bad, Scopes: "nord"})
+	l, err := LookFrom(config.UI{Theme: "solarized", Match: "backdrop", Columns: &bad, Scopes: "nord", Unrecorded: "show"})
 	if err == nil {
 		t.Fatal("no error")
 	}
-	for _, want := range []string{`ui.theme: unknown value "solarized" (catppuccin, dracula, gruvbox, nord, tokyonight)`, `ui.match: unknown value "backdrop"`, `ui.columns: unknown value "count"`, `ui.columns: "place" twice`, `ui.scopes`} {
+	for _, want := range []string{`ui.theme: unknown value "solarized" (catppuccin, dracula, gruvbox, nord, tokyonight)`, `ui.match: unknown value "backdrop"`, `ui.columns: unknown value "count"`, `ui.columns: "place" twice`, `ui.scopes`, `ui.unrecorded: unknown value "show" (dim, hide)`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%v: no %q", err, want)
 		}
 	}
 	// The rest is still made, with defaults where it was wrong
-	if l.Theme != DefaultLook.Theme || l.Match != DefaultLook.Match || !slices.Equal(l.Columns, []string{"place"}) {
+	if l.Theme != DefaultLook.Theme || l.Match != DefaultLook.Match || l.Unrecorded != "dim" || !slices.Equal(l.Columns, []string{"place"}) {
 		t.Errorf("%+v", l)
 	}
 }

@@ -14,6 +14,7 @@ var (
 	matches     = []string{"background", "color", "underline"}
 	columns     = []string{"place", "time"}
 	scopeStyles = []string{"menu", "name", "tabs"}
+	unrecorded  = []string{"dim", "hide"}
 )
 
 // The values vim mode's config may give.
@@ -118,6 +119,13 @@ func LookFrom(ui config.UI) (Look, error) {
 			l.Scopes = ui.Scopes
 		} else {
 			bad("scopes", ui.Scopes, scopeStyles)
+		}
+	}
+	if ui.Unrecorded != "" {
+		if slices.Contains(unrecorded, ui.Unrecorded) {
+			l.Unrecorded = ui.Unrecorded
+		} else {
+			bad("unrecorded", ui.Unrecorded, unrecorded)
 		}
 	}
 	if len(errs) > 0 {

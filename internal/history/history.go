@@ -194,6 +194,12 @@ func (h *History) In(scope Scope, where Where) []Command {
 	return append(in, unknown...)
 }
 
+// Recorded is the commands of dir or repo that were run there, without
+// those zhist has no record of, in their order.
+func Recorded(commands []Command) []Command {
+	return slices.DeleteFunc(slices.Clone(commands), func(c Command) bool { return !c.InScope })
+}
+
 // Match is the commands that hold every word of query, in their order. A
 // query with no upper case letter matches either case.
 func Match(commands []Command, query string) []Command {
