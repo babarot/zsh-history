@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.4.0](https://github.com/babarot/zsh-history/compare/v0.3.0...v0.4.0) - 2026-12-02
+### New Features
+- Let ui.unrecorded hide the commands with no record in dir and repo by @babarot in https://github.com/babarot/zsh-history/pull/46
+- Let controls.start_scope open the search in dir or repo by @babarot in https://github.com/babarot/zsh-history/pull/48
+
 ## [v0.3.0](https://github.com/babarot/zsh-history/compare/v0.2.0...v0.3.0) - 2026-11-29
 ### New Features
 - Name vim mode's keys by the mode they act in by @babarot in https://github.com/babarot/zsh-history/pull/42
