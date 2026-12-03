@@ -203,9 +203,13 @@ _zhist_search() {
   local tty=
   tty=$(command stty -g <$TTY 2>/dev/null) && command stty -isig <$TTY 2>/dev/null
   trap 'interrupted=1' INT
+  # The command this shell ran last, which the record hook settles only
+  # after the next one; none without the hook
+  REPLY=
+  (( $+functions[_zhist_pending] )) && _zhist_pending
   # The pipes' fds are closed for zhist, which would otherwise be a writer
   # of its own input and never see it end
-  ZHIST_HISTFILE=$HISTFILE ZHIST_REPO=$_zhist_repo \
+  ZHIST_HISTFILE=$HISTFILE ZHIST_REPO=$_zhist_repo ZHIST_PENDING=$REPLY \
     command zhist search --zle --query "$BUFFER" --columns "$COLUMNS" --lines "$LINES" --until "$_zhist_until" \
     <$dir/in >$dir/out 2>$dir/err {in}>&- {out}>&- &!
   pid=$!

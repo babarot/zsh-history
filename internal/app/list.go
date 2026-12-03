@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -23,6 +24,10 @@ import (
 const (
 	EnvHistfile = "ZHIST_HISTFILE"
 	EnvRepo     = "ZHIST_REPO"
+	// EnvPending is the c line of the command the shell ran last, which
+	// the record hook appends only once the next command shows zsh saved
+	// it. Only the search widget passes it
+	EnvPending = "ZHIST_PENDING"
 )
 
 type listOptions struct {
@@ -84,7 +89,7 @@ func (o listOptions) run(stdout io.Writer) error {
 	if err != nil {
 		return failed{err}
 	}
-	h, err := load(0)
+	h, err := load(0, "")
 	if err != nil {
 		return failed{err}
 	}
@@ -124,8 +129,10 @@ func (o listOptions) where() (history.Where, error) {
 
 // load reads $HISTFILE, as the shell function passes it, and the records,
 // as of until in Unix seconds when it is not 0: the commands that started
-// later and their records are left out.
-func load(until int64) (*history.History, error) {
+// later and their records are left out. pending is a c line of a run the
+// records do not hold yet, which is added to them whatever until is, or
+// empty.
+func load(until int64, pending string) (*history.History, error) {
 	path := os.Getenv(EnvHistfile)
 	if path == "" {
 		return nil, errors.New(EnvHistfile + " is not set: run zhist through the shell function eval \"$(zhist init zsh)\" defines")
@@ -144,6 +151,14 @@ func load(until int64) (*history.History, error) {
 	}
 	if until > 0 {
 		rec.Runs = slices.DeleteFunc(rec.Runs, func(r records.Run) bool { return r.Time > until })
+	}
+	// After until, which the shell's own last command is never left out by.
+	// Only a run is taken; a line that is not one is ignored, as the file's
+	// are
+	if pending != "" {
+		if p, err := records.Parse(strings.NewReader(pending + "\n")); err == nil {
+			rec.Runs = append(rec.Runs, p.Runs...)
+		}
 	}
 	saved := make([]history.Saved, len(commands))
 	for i, c := range commands {

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/babarot/zsh-history/internal/hash"
 )
 
 func TestSearch(t *testing.T) {
@@ -62,6 +64,40 @@ func TestSearchScopes(t *testing.T) {
 		}
 		if !strings.HasSuffix(out.String(), "r\t"+tt.want+"\ne\n") {
 			t.Errorf("%q: %q", tt.keys, out.String())
+		}
+	}
+}
+
+// TestSearchPending checks that the run the widget passes as pending, which
+// the records do not hold yet, counts as one: the command comes first in the
+// directory it was run in. A pending run of a command $HISTFILE does not
+// have, and a line that is not a run, change nothing.
+func TestSearchPending(t *testing.T) {
+	here := t.TempDir()
+	setup(t, "pwd\nls\nmake\n", "v\t1\n"+c(1, "pwd", here, "")+c(2, "ls", here, ""))
+	t.Chdir(here)
+	t.Setenv("PWD", here)
+	for _, tt := range []struct{ pending, want string }{
+		{"", "ls"},
+		{strings.TrimSuffix(c(3, "make", here, ""), "\n") + "\t1", "make"},
+		// Before the newest record: by its time, as a record would be
+		{strings.TrimSuffix(c(1, "make", here, ""), "\n"), "ls"},
+		{strings.TrimSuffix(c(3, "make", "/elsewhere", ""), "\n"), "ls"},
+		// Not saved by zsh, so not in $HISTFILE
+		{strings.TrimSuffix(c(3, " make", here, ""), "\n"), "ls"},
+		// Only a run is taken: this does not hide ls
+		{"h\t3\t" + hash.Sum("ls"), "ls"},
+		{"not a record", "ls"},
+	} {
+		t.Setenv(EnvPending, tt.pending)
+		// The first ctrl+r shows the scopes, the second goes to dir
+		in := "1 " + hex.EncodeToString([]byte("\x12\x12\r")) + "\n"
+		var out, errOut bytes.Buffer
+		if code := Run([]string{"search", "--zle"}, strings.NewReader(in), &out, &errOut); code != 0 {
+			t.Fatalf("exit %d, stderr %q", code, errOut.String())
+		}
+		if !strings.HasSuffix(out.String(), "r\t"+tt.want+"\ne\n") {
+			t.Errorf("pending %q: %q", tt.pending, out.String())
 		}
 	}
 }
