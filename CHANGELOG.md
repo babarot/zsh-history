@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.5.0](https://github.com/babarot/zsh-history/compare/v0.4.0...v0.5.0) - 2026-12-03
+### New Features
+- Record the exit status of each command by @babarot in https://github.com/babarot/zsh-history/pull/49
+- Show the exit status of a command whose last run failed by @babarot in https://github.com/babarot/zsh-history/pull/52
+
 ## [v0.4.0](https://github.com/babarot/zsh-history/compare/v0.3.0...v0.4.0) - 2026-12-02
 ### New Features
 - Let ui.unrecorded hide the commands with no record in dir and repo by @babarot in https://github.com/babarot/zsh-history/pull/46
