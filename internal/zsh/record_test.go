@@ -274,7 +274,7 @@ func TestRecordAtOnce(t *testing.T) {
 	const shells, each = 8, 200
 	script := Init(Options{}) + `
 for i in {1..` + fmt.Sprint(each) + `}; do
-  _zhist_record $EPOCHSECONDS "command $1 $i" /dir/$1/$i/` + strings.Repeat("x", 200) + ` github.com/x/$1
+  _zhist_record $EPOCHSECONDS "command $1 $i" /dir/$1/$i/` + strings.Repeat("x", 200) + ` github.com/x/$1 $(( i % 256 ))
 done`
 	var wg sync.WaitGroup
 	errs := make(chan error, shells)
@@ -475,6 +475,45 @@ func TestRecordPlaceOfRepeat(t *testing.T) {
 	} {
 		if got := byHash[hash.Sum(command)]; !slices.Equal(got, want) {
 			t.Errorf("%q: run in %q, want %q", command, got, want)
+		}
+	}
+}
+
+// TestRecordStatus checks that each command is recorded with its exit
+// status: that of the whole line, as zsh gives it to each precmd hook, even
+// after a hook before zhist's returned another.
+func TestRecordStatus(t *testing.T) {
+	home := typeInto(t, []step{
+		{"A", "_three() { return 3 }; precmd_functions=(_three $precmd_functions)"},
+		{"A", "true"},
+		{"A", "false"},
+		{"A", "(exit 7)"},
+		{"A", "false | true"},
+		{"A", "true; false"},
+		{"A", "sh -c 'kill -TERM $$'"},
+		// Folded by hist_ignore_dups: recorded with the second run's status
+		{"A", "[[ ! -e f ]] && touch f"},
+		{"A", "[[ ! -e f ]] && touch f"},
+		{"A", "echo last"},
+	})
+	byHash := map[string][]int{}
+	for _, r := range readRecords(t, home).Runs {
+		if !r.HasStatus {
+			t.Errorf("%s: no status", r.Hash)
+		}
+		byHash[r.Hash] = append(byHash[r.Hash], r.Status)
+	}
+	for command, want := range map[string][]int{
+		"true":                    {0},
+		"false":                   {1},
+		"(exit 7)":                {7},
+		"false | true":            {0},
+		"true; false":             {1},
+		"sh -c 'kill -TERM $$'":   {143},
+		"[[ ! -e f ]] && touch f": {1},
+	} {
+		if got := byHash[hash.Sum(command)]; !slices.Equal(got, want) {
+			t.Errorf("%q: status %v, want %v", command, got, want)
 		}
 	}
 }

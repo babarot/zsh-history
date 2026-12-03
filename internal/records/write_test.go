@@ -32,7 +32,7 @@ func TestHideCommand(t *testing.T) {
 		t.Errorf("wrote %q, want %q", data, want)
 	}
 	rec, err := Read(path)
-	if err != nil || !reflect.DeepEqual(rec.Hides, []Hide{{7, h1}, {8, h2}}) {
+	if err != nil || !reflect.DeepEqual(rec.Hides, []Hide{{Time: 7, Hash: h1}, {Time: 8, Hash: h2}}) {
 		t.Errorf("read back %+v, %v", rec, err)
 	}
 	for name, mode := range map[string]os.FileMode{"records.tsv": 0o600, "records.lock": 0o600, ".": 0o700 | os.ModeDir} {
@@ -142,13 +142,14 @@ func TestClean(t *testing.T) {
 		"v\t1",
 		"c\t1\t" + h1 + "\t/a\t",
 		"c\t5\t" + h1 + "\t/a\t", // newer, same place
-		"c\t3\t" + h1 + "\t/b\tgithub.com/x/y",
-		"c\t2\t" + gone + "\t/a\t", // no longer in $HISTFILE
+		"c\t3\t" + h1 + "\t/b\tgithub.com/x/y\t1",
+		"c\t4\t" + h2 + "\t/a\t\t\tnewer", // a column after status
+		"c\t2\t" + gone + "\t/a\t",        // no longer in $HISTFILE
 		"not a record",
-		"h\t4\t" + gone + "\t", // bad: three tabs
+		"h\tx\t" + gone, // bad: not a time
 		"h\t6\t" + gone,
 		"h\t7\t" + gone, // again
-		"h\t8\t" + h2,
+		"h\t8\t" + h2 + "\tnewer",
 	}, "\n") + "\n"
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
@@ -161,11 +162,11 @@ func TestClean(t *testing.T) {
 		t.Fatal(err)
 	}
 	real, _ := filepath.EvalSymlinks(path)
-	if want := (Kept{Runs: 2, Hides: 2, Dropped: 3, Bad: 2, Backup: real + ".bak"}); k != want {
+	if want := (Kept{Runs: 3, Hides: 2, Dropped: 3, Bad: 2, Backup: real + ".bak"}); k != want {
 		t.Errorf("kept %+v, want %+v", k, want)
 	}
 	after, _ := os.ReadFile(path)
-	want := "v\t1\nc\t5\t" + h1 + "\t/a\t\nc\t3\t" + h1 + "\t/b\tgithub.com/x/y\nh\t6\t" + gone + "\nh\t8\t" + h2 + "\n"
+	want := "v\t1\nc\t5\t" + h1 + "\t/a\t\nc\t3\t" + h1 + "\t/b\tgithub.com/x/y\t1\nc\t4\t" + h2 + "\t/a\t\t\tnewer\nh\t6\t" + gone + "\nh\t8\t" + h2 + "\tnewer\n"
 	if string(after) != want {
 		t.Errorf("after:\n%s\nwant:\n%s", after, want)
 	}

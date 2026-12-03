@@ -1,12 +1,15 @@
 # The record hook appends where each command was run to records.tsv: its
-# hash, the time, $PWD and the repository. It records only the commands zsh
-# saves to $HISTFILE, so it settles each command one command later:
+# hash, the time, $PWD, the repository and its exit status. It records only
+# the commands zsh saves to $HISTFILE, so it settles each command one command
+# later:
 #
 # 1. zshaddhistory notes the time, $PWD and the repository of the command,
 #    and the text zsh was given. It writes nothing, and never stops zsh from
 #    saving.
 # 2. The precmd after the command reads its number and its text as zsh saved
-#    it ($history after hist_reduce_blanks and the like).
+#    it ($history after hist_reduce_blanks and the like), and its exit
+#    status. zsh gives each precmd hook the command's $?, whatever the hooks
+#    before it returned.
 # 3. The same precmd settles the command noted before this one: zsh saved it
 #    when its number is not the one this command took and $history still has
 #    it. A command zsh did not save is gone, or its number taken.
@@ -15,7 +18,7 @@
 zmodload zsh/system zsh/datetime
 
 typeset -g _zhist_added=0 _zhist_added_text= _zhist_added_time= _zhist_added_dir= _zhist_added_repo=
-typeset -g _zhist_noted= _zhist_noted_text= _zhist_noted_time= _zhist_noted_dir= _zhist_noted_repo=
+typeset -g _zhist_noted= _zhist_noted_text= _zhist_noted_time= _zhist_noted_dir= _zhist_noted_repo= _zhist_noted_status=
 
 _zhist_zshaddhistory() {
   _zhist_added=1
@@ -27,6 +30,9 @@ _zhist_zshaddhistory() {
 }
 
 _zhist_precmd() {
+  # First, before any command sets $? again. Not $status, which is zsh's
+  # own name for $?
+  local -i rc=$?
   (( _zhist_added )) || return 0
   emulate -L zsh
   _zhist_added=0
@@ -47,7 +53,7 @@ _zhist_precmd() {
       # noted again with this run's place
       (( same )) && [[ -n ${given//[$' \t\n']/} ]] || return 0
     elif (( _zhist_noted != n )) && [[ $history[$_zhist_noted] == "$_zhist_noted_text" ]]; then
-      _zhist_record "$_zhist_noted_time" "$_zhist_noted_text" "$_zhist_noted_dir" "$_zhist_noted_repo"
+      _zhist_record "$_zhist_noted_time" "$_zhist_noted_text" "$_zhist_noted_dir" "$_zhist_noted_repo" "$_zhist_noted_status"
     fi
   fi
   _zhist_noted=
@@ -60,6 +66,7 @@ _zhist_precmd() {
   _zhist_noted_time=$_zhist_added_time
   _zhist_noted_dir=$_zhist_added_dir
   _zhist_noted_repo=$_zhist_added_repo
+  _zhist_noted_status=$rc
   return 0
 }
 
@@ -72,8 +79,8 @@ _zhist_escape() {
 }
 
 # _zhist_record appends the record of command $2 run at $1 in $3, inside the
-# repository $4. A shell that cannot take the lock in a moment drops the
-# record rather than keep the prompt waiting.
+# repository $4, that exited with status $5. A shell that cannot take the
+# lock in a moment drops the record rather than keep the prompt waiting.
 _zhist_record() {
   emulate -L zsh
   local dir=$XDG_DATA_HOME lock fd= REPLY line new=0
@@ -95,7 +102,7 @@ _zhist_record() {
     _zhist_escape "$3"
     line+="$REPLY	"
     _zhist_escape "$4"
-    line+=$REPLY
+    line+="$REPLY	$5"
     (( new )) && line="v	1"$'\n'$line
     print -r -u $fd -- $line
     exec {fd}>&-
