@@ -9,7 +9,7 @@ import (
 // Version is the current release. Before the first release it is all zeros,
 // which tagpr reads as the version to bump from. Only this line may hold the
 // version: tagpr rewrites the first match in the file.
-const Version = "0.4.0"
+const Version = "0.5.0"
 
 // String is the version with the commit it was built from, when the build
 // knows it: a build in a clone does. go install does not, but it tells the
