@@ -178,7 +178,7 @@ func Clean(path string, load func() (keep func(hash string) bool, err error), fo
 			continue
 		}
 		k.Runs++
-		fmt.Fprintf(&b, "c\t%d\t%s\t%s\t%s\n", r.Time, r.Hash, Escape(r.Dir), Escape(r.Repo))
+		b.WriteString(r.line() + "\n")
 	}
 	seen := map[string]bool{}
 	for _, h := range rec.Hides {
@@ -187,7 +187,7 @@ func Clean(path string, load func() (keep func(hash string) bool, err error), fo
 		}
 		seen[h.Hash] = true
 		k.Hides++
-		fmt.Fprintf(&b, "h\t%d\t%s\n", h.Time, h.Hash)
+		b.WriteString(h.line() + "\n")
 	}
 	k.Dropped = len(rec.Runs) - k.Runs + len(rec.Hides) - k.Hides
 	// With nothing to drop the file stays, and so does its backup, which a
