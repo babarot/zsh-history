@@ -70,6 +70,11 @@ type Command struct {
 	Last int64
 	// Where is the directory it was run in then
 	Where string
+	// Status is the exit status of that run, when HasStatus: not for a run
+	// recorded before zhist recorded it, nor for one $HISTFILE has after
+	// the last record
+	Status    int
+	HasStatus bool
 	// lower is Text in lower case, made once rather than on each key
 	lower string
 }
@@ -167,6 +172,7 @@ func (h *History) In(scope Scope, where Where) []Command {
 				c.InScope = true
 				if r.Time >= c.Last {
 					c.Last, c.Where = r.Time, r.Dir
+					c.Status, c.HasStatus = r.Status, r.HasStatus
 				}
 			}
 		}
@@ -176,6 +182,7 @@ func (h *History) In(scope Scope, where Where) []Command {
 			// $HISTFILE has the command, so a minute is allowed
 			if e.saved > c.Last+60 {
 				c.Where = ""
+				c.Status, c.HasStatus = 0, false
 			}
 			c.Last = e.saved
 		}

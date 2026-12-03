@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -307,6 +308,105 @@ func TestTinyHeights(t *testing.T) {
 			m.sel = sel
 			if got := len(m.layout()); got != m.rows+2 {
 				t.Errorf("%d lines, sel %d: %d rows, want %d", lines, sel, got, m.rows+2)
+			}
+		}
+	}
+}
+
+// TestFailed checks which rows show exit N: a status other than 0, but not
+// one of a command stopped with ^C or ^Z, nor one not known.
+func TestFailed(t *testing.T) {
+	if stopped != 128+int(syscall.SIGTSTP) || interrupted != 128+int(syscall.SIGINT) {
+		t.Fatalf("stopped %d, interrupted %d, want 128+%d and 128+%d", stopped, interrupted, syscall.SIGTSTP, syscall.SIGINT)
+	}
+	ago := func(d time.Duration) int64 { return at.Add(-d).Unix() }
+	cmd := func(text string, status int, known bool) history.Command {
+		return history.Command{Text: text, InScope: true, Last: ago(time.Hour), Where: "/home/u/src/acme/rocket", Status: status, HasStatus: known}
+	}
+	list := []history.Command{
+		cmd("ok", 0, true),
+		cmd("make test", 2, true),
+		cmd("gti status", 127, true),
+		cmd("npm run dev", interrupted, true),
+		cmd("vim x", stopped, true),
+		cmd("python3 train.py", 137, true),
+		cmd("make lint", 0, false),
+	}
+	want := map[string]string{"make test": "exit 2", "gti status": "exit 127", "python3 train.py": "exit 137"}
+	for _, failedOn := range []bool{true, false} {
+		look := DefaultLook
+		look.Failed = failedOn
+		m := New(Of(list), history.Repo, "", 90, 20)
+		m.SetLook(look)
+		m.SetPlace(history.Where{Dir: "/home/u/src/acme/rocket", Repo: "github.com/acme/rocket"})
+		m.home, m.now = "/home/u", func() time.Time { return at }
+		for _, r := range m.layout() {
+			p := plain(r)
+			for _, c := range list {
+				if !strings.HasPrefix(strings.TrimLeft(p, " ▎"), c.Text+" ") {
+					continue
+				}
+				exit, ok := want[c.Text]
+				if has := strings.Contains(p, c.Text+"  exit "); has != (ok && failedOn) {
+					t.Errorf("failed %v: %q", failedOn, p)
+				}
+				if ok && failedOn && !strings.Contains(p, c.Text+"  "+exit+" ") {
+					t.Errorf("want %q in %q", exit, p)
+				}
+				if ok && failedOn {
+					for _, s := range r {
+						if s.text == "  "+exit && s.st.fg != themes[look.Theme].Failure {
+							t.Errorf("%q in %s, want the failure color", exit, s.st.fg)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestFailedNarrow checks that on a narrow screen a failed row gives up its
+// place before exit N, and cuts a long command before it, while a row that
+// did not fail keeps the place.
+func TestFailedNarrow(t *testing.T) {
+	ago := at.Add(-time.Hour).Unix()
+	long := "docker run --rm -it -v $PWD:/work -w /work golang go test ./..."
+	list := []history.Command{
+		{Text: long, InScope: true, Last: ago, Where: "/home/u/src/acme/rocket", Status: 1, HasStatus: true},
+		{Text: "make test", InScope: true, Last: ago, Where: "/home/u/src/acme/rocket", Status: 2, HasStatus: true},
+		{Text: "git status", InScope: true, Last: ago, Where: "/home/u/src/acme/rocket", Status: 0, HasStatus: true},
+	}
+	for _, w := range []int{50, 64, 90} {
+		m := New(Of(list), history.Repo, "", w, 20)
+		m.SetLook(DefaultLook)
+		m.SetPlace(history.Where{Dir: "/home/u/src/acme/rocket", Repo: "github.com/acme/rocket"})
+		m.home, m.now = "/home/u", func() time.Time { return at }
+		for _, r := range m.layout() {
+			p := plain(r)
+			switch {
+			case strings.Contains(p, "docker run"):
+				if !strings.Contains(p, "…  exit 1 ") {
+					t.Errorf("width %d: %q, want the command cut before exit 1", w, p)
+				}
+				// At 50 the place goes, so that the command keeps minBody
+				// columns before exit 1
+				if strings.Contains(p, "rocket") != (w > 50) {
+					t.Errorf("width %d: %q, want the place only above 50", w, p)
+				}
+				if body := strings.TrimLeft(p[:strings.Index(p, "…")], " ▎"); cells(body) < 19 {
+					t.Errorf("width %d: %q leaves the command %d columns", w, p, cells(body))
+				}
+			case strings.Contains(p, "make test"):
+				if !strings.Contains(p, "make test  exit 2") || !strings.Contains(p, "rocket") {
+					t.Errorf("width %d: %q, want exit 2 and the place", w, p)
+				}
+			case strings.Contains(p, "git status"):
+				if !strings.Contains(p, "rocket") {
+					t.Errorf("width %d: %q, want the place", w, p)
+				}
+			}
+			if cells(p) > w-2 {
+				t.Errorf("width %d: %q is %d columns", w, p, cells(p))
 			}
 		}
 	}

@@ -187,3 +187,45 @@ func TestGlobalByTime(t *testing.T) {
 		t.Errorf("untimed %+v", untimed)
 	}
 }
+
+// TestInStatus checks that a command carries the exit status of the run
+// that set Last in the scope, and none when that run has none or $HISTFILE
+// has a run after the records.
+func TestInStatus(t *testing.T) {
+	ran := func(at int64, text, dir string, status int) records.Run {
+		r := run(at, text, dir, "")
+		r.Status, r.HasStatus = status, true
+		return r
+	}
+	rec := records.Records{Runs: []records.Run{
+		ran(10, "make test", "/src/a", 2),
+		ran(20, "make test", "/src/b", 0),
+		run(30, "old", "/src/a", ""), // recorded before the status was
+		ran(40, "gone", "/src/a", 1), // $HISTFILE says it ran since
+	}}
+	h := NewTimed([]Saved{{"make test", 20}, {"old", 30}, {"gone", 500}}, rec)
+	status := func(cs []Command, text string) string {
+		for _, c := range cs {
+			if c.Text == text {
+				return fmt.Sprintf("%d:%v", c.Status, c.HasStatus)
+			}
+		}
+		return "none"
+	}
+	for _, tt := range []struct {
+		scope      Scope
+		where      Where
+		text, want string
+	}{
+		{Global, Where{}, "make test", "0:true"},
+		{Dir, Where{Dir: "/src/a"}, "make test", "2:true"},
+		{Dir, Where{Dir: "/src/b"}, "make test", "0:true"},
+		{Dir, Where{Dir: "/src/a"}, "old", "0:false"},
+		{Dir, Where{Dir: "/src/a"}, "gone", "1:true"},
+		{Global, Where{}, "gone", "0:false"},
+	} {
+		if got := status(h.In(tt.scope, tt.where), tt.text); got != tt.want {
+			t.Errorf("%v %q: %s, want %s", tt.scope, tt.text, got, tt.want)
+		}
+	}
+}

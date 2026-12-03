@@ -145,7 +145,7 @@ func (m *Model) SetLook(l Look) {
 	if _, ok := themes[l.Theme]; ok {
 		d.Theme = l.Theme
 	}
-	d.DayHeadings, d.CursorRow = l.DayHeadings, l.CursorRow
+	d.DayHeadings, d.CursorRow, d.Failed = l.DayHeadings, l.CursorRow, l.Failed
 	m.look, m.items = d, nil
 	// Unrecorded decides the candidates
 	m.filter()

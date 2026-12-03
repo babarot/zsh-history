@@ -59,6 +59,8 @@ The search shows each scope as of this shell's last prompt, as zsh's own history
 
 In `dir` and `repo`, the commands zhist has no record of, such as those from before it was set up, come after, dimmed. `ui.unrecorded: hide` in the [config](#config) leaves them out, while any command run there matches what you typed. `controls.start_scope: repo` in the [config](#config) opens `^R` in `repo` in a repository, with `origin` or not, and in `global` elsewhere. A repository is named by its `origin`, as `github.com/owner/name`, so that its clones and worktrees are one; one without `origin` is named by its path.
 
+A command whose last run in the scope failed shows its exit status after it, as `make test  exit 2`, so the same command can show it in one scope and not in another. A command stopped with `^C` or `^Z` does not count as failed, nor does one run before zhist recorded exit statuses. `ui.failed: false` in the [config](#config) leaves it out.
+
 ![In a worktree: ^R shows the scopes and goes from global to dir, this worktree, and to repo, the whole repository](docs/scopes.gif)
 
 ## Keys
@@ -113,6 +115,7 @@ ui:
   columns: [place, time] # what the right column shows, in order; [] for nothing
   day_headings: true     # divide the list into days
   cursor_row: true       # paint the selected row
+  failed: true           # show exit N after a command whose last run in the scope failed
   scopes: menu           # menu: ^R shows the scopes, again goes to the next, as zsh's menu completion
                          # name: ^R goes to the next at once; tabs: the scopes always show
   unrecorded: dim        # the commands with no record in dir and repo: dim, after the others,
