@@ -1,4 +1,4 @@
-# ADR-002: The search takes the shell's unsettled run without recording it
+# ADR-003: The search takes the shell's unsettled run without recording it
 
 ## Status
 
@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-The record hook writes only commands zsh saved to `$HISTFILE`, and it can tell that a command was saved only once the next command shows the number was not taken back: at the prompt after a command, a line zsh will not save (one starting with a space, one another `zshaddhistory` hook refused) is still in `$history` like any other, and the hook cannot see what other hooks returned. So each run is appended one command late, and the last command of a shell never is ([record.zsh](../../internal/zsh/record.zsh)).
+The record hook writes only commands zsh saved to `$HISTFILE` ([ADR-002](002-histfile-is-the-only-source-of-command-text.md)), and it can tell that a command was saved only once the next command shows the number was not taken back: at the prompt after a command, a line zsh will not save (one starting with a space, one another `zshaddhistory` hook refused) is still in `$history` like any other, and the hook cannot see what other hooks returned. So each run is appended one command late, and the last command of a shell never is ([record.zsh](../../internal/zsh/record.zsh)).
 
 Until it is appended, the command the shell ran last has no record of where it ran. In the `dir` and `repo` scopes it does not come first, or comes after every recorded command when it was never run there before: `^R` right after a command shows the one before it at the top.
 
@@ -18,13 +18,13 @@ Other history tools write at once (atuin in `preexec`, zsh-histdb and hishtory i
 - The search widget passes the run the hook noted and has not settled, as a `c` line, to `zhist search`. The search adds it to the records it read, in memory, and never writes it.
 - The pending run only adds a place and an exit status to a command `$HISTFILE` holds. A command zsh did not save has no text in `$HISTFILE`, so its pending run matches nothing and shows nowhere. The search takes only a run from it, never a hide.
 - The pending run is added whatever the time the search shows the history as of, since it is the shell's own last command.
+- This is not the shell's in-memory history passed in place of `$HISTFILE`, which [ADR-002](002-histfile-is-the-only-source-of-command-text.md) rejects: the pending run carries no text the search uses, so `$HISTFILE` stays the only source of text, and the hook has already applied `HISTORY_IGNORE` to it.
 
 Rejected:
 
-- Write the run to `records.tsv` at once, as the other tools do. Refusals by other hooks cannot be seen, so the records would hold runs of commands zsh never saved, against the hook's rule.
+- Write the run to `records.tsv` at once, as the other tools do. Refusals by other hooks cannot be seen, so the records would hold runs of commands zsh never saved, against ADR-002.
 - Write at once and append a line taking the run back when it turns out not saved. A new kind of line needs a new format version under [ADR-001](001-records-gain-columns-only-at-the-end.md), and an older `zhist gc` drops it as damaged.
 - Read the end of `$HISTFILE` at each prompt to see whether zsh saved the command. It reads a file at every prompt, has to parse `extended_history` in zsh, and mixes with lines other shells append under `share_history`.
-- Pass the shell's in-memory history to the search in place of `$HISTFILE`, which the design already turned down: it makes two sources of command text and has to redo rules that apply only when zsh writes the file, such as `HISTORY_IGNORE`. The pending run carries no text the search uses, and the hook has already applied `HISTORY_IGNORE` to it.
 
 ## Consequences
 
