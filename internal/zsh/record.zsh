@@ -78,6 +78,30 @@ _zhist_escape() {
   REPLY=${REPLY//$'\n'/\\n}
 }
 
+# _zhist_line sets REPLY to the c line, without its newline, of command $2
+# run at $1 in $3, inside the repository $4, that exited with status $5.
+_zhist_line() {
+  emulate -L zsh
+  local line
+  _zhist_hash "$2"
+  line="c	$1	$REPLY	"
+  _zhist_escape "$3"
+  line+="$REPLY	"
+  _zhist_escape "$4"
+  REPLY="$line$REPLY	$5"
+}
+
+# _zhist_pending sets REPLY to the c line of the command this shell noted
+# and has not settled yet, the one it ran last, or to nothing. The search
+# takes it as a record it does not keep, so that the command it ran last
+# shows where it was run before the next command settles it. It matches
+# only a command $HISTFILE has, so one zsh did not save shows nowhere.
+_zhist_pending() {
+  REPLY=
+  [[ -n $_zhist_noted ]] || return 0
+  _zhist_line "$_zhist_noted_time" "$_zhist_noted_text" "$_zhist_noted_dir" "$_zhist_noted_repo" "$_zhist_noted_status"
+}
+
 # _zhist_record appends the record of command $2 run at $1 in $3, inside the
 # repository $4, that exited with status $5. A shell that cannot take the
 # lock in a moment drops the record rather than keep the prompt waiting.
@@ -97,12 +121,8 @@ _zhist_record() {
   zsystem flock -r -t 0.2 -f lock $dir/records.lock 2>/dev/null || return 0
   [[ -e $dir/records.tsv ]] || new=1
   if sysopen -w -a -o creat -m 600 -u fd $dir/records.tsv 2>/dev/null; then
-    _zhist_hash "$2"
-    line="c	$1	$REPLY	"
-    _zhist_escape "$3"
-    line+="$REPLY	"
-    _zhist_escape "$4"
-    line+="$REPLY	$5"
+    _zhist_line "$@"
+    line=$REPLY
     (( new )) && line="v	1"$'\n'$line
     print -r -u $fd -- $line
     exec {fd}>&-

@@ -218,6 +218,21 @@ func TestWidgetUntil(t *testing.T) {
 	}
 }
 
+// TestWidgetPending checks that the command the shell ran last comes first
+// in dir, before the hook has settled it: b-2 has no record yet, a-1 has.
+func TestWidgetPending(t *testing.T) {
+	ran := typeKeys(t, zhistBinary(t), widgetHistory, []keys{
+		{"print a-1 >>$EXP/ran\r", "<A 2> "},
+		{"print b-2 >>$EXP/ran\r", "<A 3> "},
+		{"\x12", "scope: global"},
+		{"\x12\x12", "scope: dir"},
+		{"\r\r", "<A 4> "},
+	})
+	if want := "a-1\nb-2\nb-2\n"; ran != want {
+		t.Errorf("ran %q, want %q", ran, want)
+	}
+}
+
 // TestWidgetInterrupt checks ^C, which comes as a key while the search is
 // open: the search ends, the line comes back, and no rows are left.
 func TestWidgetInterrupt(t *testing.T) {

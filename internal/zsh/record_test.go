@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -514,6 +515,65 @@ func TestRecordStatus(t *testing.T) {
 	} {
 		if got := byHash[hash.Sum(command)]; !slices.Equal(got, want) {
 			t.Errorf("%q: status %v, want %v", command, got, want)
+		}
+	}
+}
+
+// TestRecordPending checks what the widget passes as the command not
+// settled yet: nothing before the first command, and else the c line the
+// hook appends once the next command settles it. One zsh did not save is
+// passed too, and matches no command of $HISTFILE. The capture runs in
+// another directory and a later second than the command it captures, so
+// that a line built from the capture's own place would not pass.
+func TestRecordPending(t *testing.T) {
+	const capture = `cd $EXP; _zhist_pending; print -r -- "$REPLY" >>$EXP/pending`
+	home := typeInto(t, []step{
+		{"A", capture},
+		{"A", "cd /"},
+		{"A", "sleep 1; echo one"},
+		{"A", capture},
+		{"A", "cd /"},
+		{"A", "sleep 1; false"},
+		{"A", capture},
+		{"A", " echo secret"},
+		{"A", capture},
+		{"A", "echo last"},
+	})
+	data, err := os.ReadFile(filepath.Join(home, "pending"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) != 4 || lines[0] != "" {
+		t.Fatalf("pending %q, want 4 lines, the first empty", lines)
+	}
+	recorded := map[string]records.Run{}
+	for _, r := range readRecords(t, home).Runs {
+		recorded[r.Hash] = r
+	}
+	saved, err := histfile.ReadTimedUntil(filepath.Join(home, "hist"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inHistfile := map[string]bool{}
+	for _, c := range saved {
+		inHistfile[hash.Sum(c.Text)] = true
+	}
+	for i, command := range []string{"sleep 1; echo one", "sleep 1; false", ""} {
+		p, err := records.Parse(strings.NewReader(lines[i+1] + "\n"))
+		if err != nil || len(p.Runs) != 1 || p.Skipped != 0 {
+			t.Errorf("pending %q is not one run: %v", lines[i+1], err)
+			continue
+		}
+		got := p.Runs[0]
+		if command == "" {
+			if inHistfile[got.Hash] {
+				t.Errorf("pending %q is of a command in $HISTFILE", lines[i+1])
+			}
+			continue
+		}
+		if want, ok := recorded[got.Hash]; !ok || got.Hash != hash.Sum(command) || !reflect.DeepEqual(got, want) {
+			t.Errorf("pending of %q: %+v, recorded %+v", command, got, want)
 		}
 	}
 }

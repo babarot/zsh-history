@@ -223,7 +223,7 @@ zhist doctor                  # check the setup
 
 For each command zsh saves to `$HISTFILE`, the hook appends a line to `${XDG_DATA_HOME:-~/.local/share}/zhist/records.tsv`: the time, a hash of the command, the directory, the repository and the exit status. The file holds no command text and is readable by you only. It grows with each command run; `zhist gc` drops the records of commands that are gone from `$HISTFILE`, keeping the newest run of each command in each place, and keeps the file before as `records.tsv.bak`. A command hidden with `^X` is recorded by its hash too, so that it stays hidden when it is run again.
 
-A command zsh does not save, such as one starting with a space, one `HISTORY_IGNORE` matches, or one another hook refuses, is not recorded either. Since a command is recorded once the next one shows zsh saved it, the last command of a shell is not recorded.
+A command zsh does not save, such as one starting with a space, one `HISTORY_IGNORE` matches, or one another hook refuses, is not recorded either. Since a command is recorded once the next one shows zsh saved it, the last command of a shell is not recorded. Until then, `^R` in that shell counts it as run where it was, so it comes first in `dir` and `repo` right away.
 
 ## Troubleshooting
 

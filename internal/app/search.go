@@ -43,7 +43,7 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 			if err != nil {
 				return failed{err}
 			}
-			h, err := load(o.until)
+			h, err := load(o.until, os.Getenv(EnvPending))
 			if err != nil {
 				return failed{err}
 			}
