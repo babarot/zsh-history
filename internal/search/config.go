@@ -114,6 +114,9 @@ func LookFrom(ui config.UI) (Look, error) {
 	if ui.CursorRow != nil {
 		l.CursorRow = *ui.CursorRow
 	}
+	if ui.Failed != nil {
+		l.Failed = *ui.Failed
+	}
 	if ui.Scopes != "" {
 		if slices.Contains(scopeStyles, ui.Scopes) {
 			l.Scopes = ui.Scopes

@@ -18,8 +18,11 @@ func TestLookFrom(t *testing.T) {
 	if l.Theme != "nord" || l.Syntax != "none" || l.Match != "color" || !slices.Equal(l.Columns, cols) || l.DayHeadings || !l.CursorRow || l.Scopes != "tabs" || l.Unrecorded != "hide" {
 		t.Errorf("%+v", l)
 	}
+	if l, _ := LookFrom(config.UI{Failed: &no}); l.Failed {
+		t.Error("failed: false still shows exit N")
+	}
 	// Nothing set: the default
-	if l, err := LookFrom(config.UI{}); err != nil || l.Theme != DefaultLook.Theme || !l.DayHeadings || !slices.Equal(l.Columns, DefaultLook.Columns) {
+	if l, err := LookFrom(config.UI{}); err != nil || l.Theme != DefaultLook.Theme || !l.DayHeadings || !l.Failed || !slices.Equal(l.Columns, DefaultLook.Columns) {
 		t.Errorf("empty: %+v %v", l, err)
 	}
 	// An empty list shows no column

@@ -33,6 +33,7 @@ type UI struct {
 	Columns     *[]string `yaml:"columns"`
 	DayHeadings *bool     `yaml:"day_headings"`
 	CursorRow   *bool     `yaml:"cursor_row"`
+	Failed      *bool     `yaml:"failed"`
 	Scopes      string    `yaml:"scopes"`
 	Unrecorded  string    `yaml:"unrecorded"`
 }

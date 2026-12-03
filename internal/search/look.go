@@ -2,6 +2,7 @@ package search
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -54,6 +55,9 @@ type Look struct {
 	DayHeadings bool
 	// CursorRow paints the selected row's background, besides its bar
 	CursorRow bool
+	// Failed writes exit N after a command whose last run in the scope
+	// failed
+	Failed bool
 	// Scopes is how the scope shows and the scope key acts: menu shows the
 	// name, the three for a moment at the key, which goes to the next only
 	// while they show; name shows the name, and the key goes to the next at
@@ -69,7 +73,7 @@ type Look struct {
 }
 
 // DefaultLook is the look without a config.
-var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Scopes: "menu", Unrecorded: "dim", Theme: "tokyonight"}
+var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Failed: true, Scopes: "menu", Unrecorded: "dim", Theme: "tokyonight"}
 
 // VimLook is how vim mode shows, as the config's controls.vim sets it.
 // DefaultVimLook is what it is without one.
@@ -557,12 +561,22 @@ func (m *Model) candidate(i, w int) []seg {
 		bar = "▎"
 	}
 	lead := []seg{{bar, on(fg(m.th().Bar))}, {"  ", on(style{})}}
+	var exit []seg
+	if m.look.Failed && failed(c) {
+		exit = []seg{{fmt.Sprintf("  exit %d", c.Status), on(fg(m.th().Failure))}}
+	}
 	// The right column takes what the command leaves: the place shrinks to
 	// a third of the row and goes first when the command would get fewer
-	// than minBody columns, then the time
+	// than minBody columns, then the time. On a failed row the command
+	// needs room for exit N after it too, so that the place goes before
+	// exit N does; a command shorter than minBody needs only its own width
 	const minBody = 20
+	need := minBody
+	if exit != nil {
+		need = min(cells(printable(c.Text)), minBody) + width(exit)
+	}
 	fits := func(right []seg) bool {
-		return len(right) == 0 || w-width(lead)-width(right)-3 >= minBody
+		return len(right) == 0 || w-width(lead)-width(right)-3 >= need
 	}
 	var right []seg
 	if len(m.look.Columns) > 0 {
@@ -603,8 +617,9 @@ func (m *Model) candidate(i, w int) []seg {
 		room -= 2
 	}
 	dimmed := m.scope != history.Global && !c.InScope
-	body := clip(m.command(c.Text, dimmed, on), room)
-	row := append(lead, body...)
+	// exit N stays whole; the command takes what is left
+	body := clip(m.command(c.Text, dimmed, on), max(1, room-width(exit)))
+	row := append(append(lead, body...), exit...)
 	row = append(row, seg{strings.Repeat(" ", max(1, w-width(row)-width(right)-1)), on(style{})})
 	return append(append(row, right...), seg{" ", on(style{})})
 }
@@ -983,4 +998,27 @@ func clip(row []seg, width int) []seg {
 		out = append(out, s)
 	}
 	return out
+}
+
+// stopped is the exit status of a command stopped with ^Z: 128 and
+// SIGTSTP, which is 20 on Linux and 18 on macOS. It is written out here
+// rather than taken from syscall, which only the packages that need the
+// system may import; a test checks it against syscall.
+var stopped = func() int {
+	if runtime.GOOS == "linux" {
+		return 128 + 20
+	}
+	return 128 + 18
+}()
+
+// interrupted is the exit status of a command stopped with ^C: 128 and
+// SIGINT, 2 on every system zhist is built for.
+const interrupted = 128 + 2
+
+// failed reports whether the last run of c in the scope failed: it exited
+// with a status other than 0, and was not stopped with ^C or ^Z, which end
+// a server or put an editor aside as often as not. A run whose status is
+// not known did not fail.
+func failed(c history.Command) bool {
+	return c.HasStatus && c.Status != 0 && c.Status != interrupted && c.Status != stopped
 }
