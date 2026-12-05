@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.5.1](https://github.com/babarot/zsh-history/compare/v0.5.0...v0.5.1) - 2026-12-05
+### Improvements
+- Show the command just run in the search before it is recorded by @babarot in https://github.com/babarot/zsh-history/pull/53
+
 ## [v0.5.0](https://github.com/babarot/zsh-history/compare/v0.4.0...v0.5.0) - 2026-12-03
 ### New Features
 - Record the exit status of each command by @babarot in https://github.com/babarot/zsh-history/pull/49
