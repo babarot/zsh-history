@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.6.0](https://github.com/babarot/zsh-history/compare/v0.5.1...v0.6.0) - 2026-12-19
+### New Features
+- Follow the terminal's light or dark background by default by @babarot in https://github.com/babarot/zsh-history/pull/61
+
 ## [v0.5.1](https://github.com/babarot/zsh-history/compare/v0.5.0...v0.5.1) - 2026-12-05
 ### Improvements
 - Show the command just run in the search before it is recorded by @babarot in https://github.com/babarot/zsh-history/pull/53
