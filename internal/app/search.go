@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -55,6 +57,7 @@ func newSearchCommand(stdin io.Reader, stdout io.Writer) *cobra.Command {
 			m.SetPlace(where)
 			m.SetGlobalDays(h.Timed())
 			m.SetLook(u.look)
+			m.SetAskBackground(slices.Contains(strings.Fields(os.Getenv(EnvAsks)), "background"))
 			m.SetMouse(u.mouse)
 			m.SetVim(u.vim, u.normal)
 			m.SetVimLook(u.vimLook)

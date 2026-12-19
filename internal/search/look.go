@@ -69,10 +69,14 @@ type Look struct {
 	Unrecorded string
 	// Theme names the palette: one of themes, dark or light
 	Theme string
+	// Light and Dark are a pair of themes by the terminal's background,
+	// both empty for none. With a pair, each search asks the terminal its
+	// background (ADR-005), and Theme is the dark one until it answers
+	Light, Dark string
 }
 
 // DefaultLook is the look without a config.
-var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Failed: true, Scopes: "menu", Unrecorded: "dim", Theme: "tokyonight"}
+var DefaultLook = Look{Syntax: "", Match: "background", Columns: []string{"place", "time"}, DayHeadings: true, CursorRow: true, Failed: true, Scopes: "menu", Unrecorded: "dim", Theme: "tokyonight", Light: "tokyonight-day", Dark: "tokyonight"}
 
 // VimLook is how vim mode shows, as the config's controls.vim sets it.
 // DefaultVimLook is what it is without one.

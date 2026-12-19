@@ -49,6 +49,12 @@ func (m *Model) WriteFrame(w io.Writer, n int) error {
 
 func (m *Model) writeScreen(b *bufio.Writer) {
 	fmt.Fprintf(b, "q\t%s\nc\t%d\n", records.Escape(string(m.query)), m.pos)
+	// A pair of themes: the widget asks the terminal its background before
+	// it draws this frame or reads a key (ADR-005)
+	if m.look.Light != "" && m.canAskBg && m.bg == bgNone {
+		fmt.Fprint(b, "b\n")
+		m.bg = bgAsked
+	}
 	if n := m.cursorShape(); n != 0 {
 		fmt.Fprintf(b, "k\t%d\n", n)
 	}

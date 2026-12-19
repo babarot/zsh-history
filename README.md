@@ -122,8 +122,10 @@ A click selects a command, and a click on the selected one puts it on the line. 
 
 ```yaml
 ui:
-  theme: tokyonight      # dark: tokyonight, catppuccin, dracula, nord, gruvbox
-                         # light: tokyonight-day, catppuccin-latte, alucard, gruvbox-light
+  theme:                 # one for each background, both written; the terminal says which
+    light: tokyonight-day # tokyonight-day, catppuccin-latte, alucard or gruvbox-light
+    dark: tokyonight      # tokyonight, catppuccin, dracula, nord or gruvbox
+                         # or one theme for any background, as theme: nord
   syntax: ""             # whose syntax colors: "" for the theme's, another theme, or none
   match: background      # how matches show: background, color or underline
   columns: [place, time] # what the right column shows, in order; [] for nothing
@@ -152,6 +154,8 @@ controls:
       insert: bar
       normal: block      # in normal and visual
 ```
+
+With a pair, each `^R` asks the terminal its background color (OSC 11). When the terminal does not say, as Herdr does not, nor tmux unless the terminal outside it told it, the dark theme of the pair is used. One theme is used as it is, and nothing is asked.
 
 `controls.keys` changes the keys of actions in the default mode, and in vim's insert too. `controls.vim.keys` changes those of vim: `insert` writes over `controls.keys` in insert only, `normal` gives the keys of normal and visual, and `to_normal` the keys that leave insert and visual for normal. A list replaces the keys of its action, `[]` leaves it on no key, and a key you write is taken from any action you did not write that had it by default:
 

@@ -74,12 +74,26 @@ func LookFrom(ui config.UI) (Look, error) {
 	bad := func(key, value string, valid []string) {
 		errs = append(errs, fmt.Sprintf("ui.%s: unknown value %q (%s)", key, value, strings.Join(valid, ", ")))
 	}
-	if ui.Theme != "" {
-		if _, ok := themes[ui.Theme]; ok {
-			l.Theme = ui.Theme
+	theme := func(key, name string, to *string) {
+		if _, ok := themes[name]; ok {
+			*to = name
 		} else {
-			bad("theme", ui.Theme, Themes())
+			bad(key, name, Themes())
 		}
+	}
+	switch t := ui.Theme; {
+	case t.Name != "":
+		// One theme, whatever the background: nothing is asked. A name it
+		// does not know keeps the default pair
+		if _, ok := themes[t.Name]; ok {
+			l.Light, l.Dark = "", ""
+		}
+		theme("theme", t.Name, &l.Theme)
+	case t.Light != "":
+		theme("theme.light", t.Light, &l.Light)
+		theme("theme.dark", t.Dark, &l.Dark)
+		// Until the terminal says, and when it does not
+		l.Theme = l.Dark
 	}
 	if ui.Syntax != "" {
 		if _, ok := themes[ui.Syntax]; ok || ui.Syntax == "none" {

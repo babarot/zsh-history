@@ -11,7 +11,7 @@ import (
 func TestLookFrom(t *testing.T) {
 	no := false
 	cols := []string{"time", "place"}
-	l, err := LookFrom(config.UI{Theme: "nord", Syntax: "none", Match: "color", Columns: &cols, DayHeadings: &no, Scopes: "tabs", Unrecorded: "hide"})
+	l, err := LookFrom(config.UI{Theme: config.Theme{Name: "nord"}, Syntax: "none", Match: "color", Columns: &cols, DayHeadings: &no, Scopes: "tabs", Unrecorded: "hide"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestLookFrom(t *testing.T) {
 
 func TestLookFromErrors(t *testing.T) {
 	bad := []string{"place", "count", "place"}
-	l, err := LookFrom(config.UI{Theme: "solarized", Match: "backdrop", Columns: &bad, Scopes: "nord", Unrecorded: "show"})
+	l, err := LookFrom(config.UI{Theme: config.Theme{Name: "solarized"}, Match: "backdrop", Columns: &bad, Scopes: "nord", Unrecorded: "show"})
 	if err == nil {
 		t.Fatal("no error")
 	}
@@ -46,5 +46,31 @@ func TestLookFromErrors(t *testing.T) {
 	// The rest is still made, with defaults where it was wrong
 	if l.Theme != DefaultLook.Theme || l.Match != DefaultLook.Match || l.Unrecorded != "dim" || !slices.Equal(l.Columns, []string{"place"}) {
 		t.Errorf("%+v", l)
+	}
+}
+
+func TestLookFromPair(t *testing.T) {
+	// Nothing set: the default pair, the dark one until the terminal says
+	l, err := LookFrom(config.UI{})
+	if err != nil || l.Light != "tokyonight-day" || l.Dark != "tokyonight" || l.Theme != "tokyonight" {
+		t.Errorf("default: %+v %v", l, err)
+	}
+	// One theme: no pair
+	l, err = LookFrom(config.UI{Theme: config.Theme{Name: "nord"}})
+	if err != nil || l.Light != "" || l.Dark != "" || l.Theme != "nord" {
+		t.Errorf("one: %+v %v", l, err)
+	}
+	// auto is no theme: the default pair
+	if l, err := LookFrom(config.UI{Theme: config.Theme{Name: "auto"}}); err == nil || !strings.Contains(err.Error(), `ui.theme: unknown value "auto"`) || l.Light != DefaultLook.Light || l.Dark != DefaultLook.Dark {
+		t.Errorf("auto: %+v %v", l, err)
+	}
+	l, err = LookFrom(config.UI{Theme: config.Theme{Light: "gruvbox-light", Dark: "nord"}})
+	if err != nil || l.Light != "gruvbox-light" || l.Dark != "nord" || l.Theme != "nord" {
+		t.Errorf("pair: %+v %v", l, err)
+	}
+	// A name it does not know: that one's default, the rest kept
+	l, err = LookFrom(config.UI{Theme: config.Theme{Light: "paper", Dark: "nord"}})
+	if err == nil || !strings.Contains(err.Error(), `ui.theme.light: unknown value "paper"`) || l.Light != DefaultLook.Light || l.Dark != "nord" {
+		t.Errorf("unknown: %+v %v", l, err)
 	}
 }

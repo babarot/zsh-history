@@ -3,6 +3,7 @@
 ## Status
 
 Accepted
+Partly replaced by ADR-005
 
 This records a decision made when zhist was rewritten, before v0.1.0, and kept since. The mouse later added questions to the terminal; they went through the widget, within this decision.
 

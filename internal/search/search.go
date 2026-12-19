@@ -5,6 +5,7 @@
 package search
 
 import (
+	"image/color"
 	"os"
 	"slices"
 	"strings"
@@ -51,6 +52,10 @@ type Model struct {
 	// An answer that comes with none due is a key that reads the same, and
 	// dropped
 	asked []asked
+	// canAskBg is whether the widget can ask the terminal its background,
+	// and bg where that stands, for a look with a pair of themes
+	canAskBg bool
+	bg       bgState
 	// pressed is the candidate a press on the selected row was on, which
 	// its release accepts; -1 for none
 	pressed int
@@ -145,10 +150,36 @@ func (m *Model) SetLook(l Look) {
 	if _, ok := themes[l.Theme]; ok {
 		d.Theme = l.Theme
 	}
+	// A pair only when both are known: else the one theme, nothing asked
+	d.Light, d.Dark = "", ""
+	_, light := themes[l.Light]
+	_, dark := themes[l.Dark]
+	if light && dark {
+		d.Light, d.Dark = l.Light, l.Dark
+	}
 	d.DayHeadings, d.CursorRow, d.Failed = l.DayHeadings, l.CursorRow, l.Failed
 	m.look, m.items = d, nil
 	// Unrecorded decides the candidates
 	m.filter()
+}
+
+// SetAskBackground says whether the widget can ask the terminal its
+// background: a look with a pair of themes asks it, in the first frame.
+func (m *Model) SetAskBackground(on bool) { m.canAskBg = on }
+
+// bgState is where asking the terminal its background stands.
+type bgState int
+
+const (
+	bgNone  bgState = iota // not asked
+	bgAsked                // the first frame asked
+	bgKnown                // the widget answered
+)
+
+// isDark is whether a background is dark: its luma under one half.
+func isDark(c color.Color) bool {
+	r, g, b, _ := c.RGBA()
+	return (0.299*float64(r)+0.587*float64(g)+0.114*float64(b))/0xffff < 0.5
 }
 
 // SetGlobalDays divides global into days too, as dir and repo are, for a
@@ -237,6 +268,15 @@ func (m *Model) Update(msg tea.Msg) {
 			m.vimKey(msg)
 		default:
 			m.key(msg)
+		}
+	case BackgroundMsg:
+		if m.bg == bgAsked {
+			m.bg = bgKnown
+			if msg.Color != nil && !isDark(msg.Color) {
+				m.look.Theme = m.look.Light
+			} else {
+				m.look.Theme = m.look.Dark
+			}
 		}
 	case TickMsg:
 		// Time passed: the frame for it shows what the time changed

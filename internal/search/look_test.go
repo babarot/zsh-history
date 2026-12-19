@@ -2,12 +2,14 @@ package search
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/babarot/zsh-history/internal/history"
@@ -409,5 +411,66 @@ func TestFailedNarrow(t *testing.T) {
 				t.Errorf("width %d: %q is %d columns", w, p, cells(p))
 			}
 		}
+	}
+}
+
+// TestBackground checks that a look with a pair asks the terminal its
+// background in the first frame only, when the widget can, and takes the
+// light or the dark theme by the answer.
+func TestBackground(t *testing.T) {
+	pair := DefaultLook
+	frame := func(m *Model, n int) string {
+		var b strings.Builder
+		_ = m.WriteFrame(&b, n)
+		return b.String()
+	}
+	asks := func(f string) bool { return strings.Contains("\n"+f, "\nb\n") }
+	for _, tt := range []struct {
+		name  string
+		color color.Color
+		want  string
+	}{
+		{"light", color.RGBA{0xe1, 0xe2, 0xe7, 0xff}, "tokyonight-day"},
+		{"dark", color.RGBA{0x1a, 0x1b, 0x26, 0xff}, "tokyonight"},
+		{"no answer", nil, "tokyonight"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := lookModel(t, history.Global, pair, "")
+			m.SetAskBackground(true)
+			if !asks(frame(m, 0)) {
+				t.Fatal("the first frame does not ask")
+			}
+			m.Update(BackgroundMsg{Color: tt.color})
+			if f := frame(m, 1); asks(f) || m.th().Title != themes[tt.want].Title {
+				t.Errorf("asks again: %v; title %s, want %s's", asks(f), m.th().Title, tt.want)
+			}
+		})
+	}
+	// A widget that cannot ask: the dark one, and nothing asked
+	m := lookModel(t, history.Global, pair, "")
+	if asks(frame(m, 0)) || m.look.Theme != "tokyonight" {
+		t.Error("asked a widget that cannot")
+	}
+	// A theme named alone: nothing asked
+	one := DefaultLook
+	one.Light, one.Dark = "", ""
+	m = lookModel(t, history.Global, one, "")
+	m.SetAskBackground(true)
+	if asks(frame(m, 0)) {
+		t.Error("asked for a theme named alone")
+	}
+}
+
+func TestBackgroundMsg(t *testing.T) {
+	var got []tea.Msg
+	readMessages(strings.NewReader(fmt.Sprintf("1 bg %x\n2 bg\n3 bg zz\n", "\x1b]11;rgb:ffff/ffff/ffff\x1b\\")), func(m tea.Msg) { got = append(got, m) })
+	var bgs []BackgroundMsg
+	for _, m := range got {
+		if b, ok := m.(BackgroundMsg); ok {
+			bgs = append(bgs, b)
+		}
+	}
+	if len(bgs) != 3 || bgs[0].Color == nil || isDark(bgs[0].Color) || bgs[1].Color != nil || bgs[2].Color != nil {
+		t.Errorf("%+v", bgs)
 	}
 }

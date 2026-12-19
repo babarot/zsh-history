@@ -28,6 +28,10 @@ const (
 	// the record hook appends only once the next command shows zsh saved
 	// it. Only the search widget passes it
 	EnvPending = "ZHIST_PENDING"
+	// EnvAsks is what the widget can ask the terminal for the search, by
+	// name: background, for a pair of themes (ADR-005). A widget older than
+	// the search passes none, and the search asks for none
+	EnvAsks = "ZHIST_ASKS"
 )
 
 type listOptions struct {
