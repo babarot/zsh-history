@@ -54,6 +54,10 @@ PS1='<A $_prompts> '
 print $$ >$EXP/pid
 unset zle_bracketed_paste
 source $EXP/init.zsh
+# The pty answers no question: unless a test is about the background, the
+# shell takes it for a terminal that does not say, as after its first
+# search, so that each search does not wait out the deadline
+[[ -n $ZHIST_TEST_ASKBG ]] || _zhist_bgsilent=1
 `
 
 // The driver types each step and waits for what it says to appear, escape
@@ -126,6 +130,12 @@ func typeKeys(t *testing.T, bin string, history []string, steps []keys) string {
 // not empty.
 func typeKeysWith(t *testing.T, bin, config string, history []string, steps []keys) string {
 	t.Helper()
+	return typeKeysEnv(t, bin, config, nil, history, steps)
+}
+
+// typeKeysEnv is typeKeysWith with env added to the shell's environment.
+func typeKeysEnv(t *testing.T, bin, config string, env []string, history []string, steps []keys) string {
+	t.Helper()
 	zsh := zshPath(t)
 	home := tempHome(t)
 	if config != "" {
@@ -149,6 +159,9 @@ func typeKeysWith(t *testing.T, bin, config string, history []string, steps []ke
 	defer cancel()
 	cmd := exec.CommandContext(ctx, zsh, args...)
 	cmd.Dir = home
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("zsh: %v: %s", err, out)
 	}
@@ -532,10 +545,31 @@ func TestWidgetBackground(t *testing.T) {
 		{"late answer at the end", []keys{{"\x12", "scope: global"}, {"\x1b", "ended"}, {light + "print kept >>$EXP/ran\r", "<A 2> "}}, "kept\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if ran := typeKeys(t, bin, widgetHistory, tt.steps); ran != tt.want {
+			if ran := typeKeysEnv(t, bin, "", []string{"ZHIST_TEST_ASKBG=1"}, widgetHistory, tt.steps); ran != tt.want {
 				t.Errorf("ran %q, want %q", ran, tt.want)
 			}
 		})
+	}
+}
+
+// TestWidgetBackgroundSilent checks that a shell whose terminal answered
+// neither question asks no more, and waits no more, and that an answer to
+// DA1 that comes late has it ask again: the second search opens at once,
+// and the answer typed in the third is taken.
+func TestWidgetBackgroundSilent(t *testing.T) {
+	bin := zhistBinary(t)
+	const light = "\x1b]11;rgb:ffff/ffff/ffff\x1b\\\x1b[?62;22c"
+	ran := typeKeysEnv(t, bin, "", []string{"ZHIST_TEST_ASKBG=1"}, widgetHistory, []keys{
+		{"\x12", "scope: global"},
+		{"\x1b", "ended"},
+		// Not asked: no deadline to wait, and the late DA1 below is dropped
+		{"\x12", "scope: global"},
+		{"\x1b[?62;22c\x1b", "ended"},
+		{"\x12" + light, "raw 38;2;46;125;233"},
+		{"oth\r\r", "<A 2> "},
+	})
+	if ran != "other-42\n" {
+		t.Errorf("ran %q", ran)
 	}
 }
 

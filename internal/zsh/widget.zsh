@@ -177,14 +177,19 @@ _zhist_getc() {
 # _zhist_askbg asks the terminal its background, OSC 11 and then DA1, which
 # every terminal answers, and in order (ADR-005). It sets REPLY to the
 # answer to OSC 11, empty for none. The answers are read apart from the
-# keys, to a deadline from the question; once one has begun, it is read to
-# its end, longer. What else comes is typed meanwhile, and kept in
-# _zhist_ahead for the key loop. It returns 1 when the answer to DA1 did
-# not come, and may come later.
+# keys, to a deadline from the question: long, for a slow link, since the
+# answer to DA1 ends the wait at once and only a terminal that answers
+# neither waits it out. Once an answer has begun, its rest is waited for a
+# while more. What else comes is typed meanwhile, and kept in _zhist_ahead
+# for the key loop. It returns 1 when the answer to DA1 did not come, and
+# may come later.
+# _zhist_bgsilent is set when a terminal answered neither, so that this
+# shell does not wait for it again, until an answer to DA1 comes late.
+typeset -gi _zhist_bgsilent=0
 _zhist_askbg() {
   local c s ans=
   local -F start=$EPOCHREALTIME until left
-  (( until = start + 0.05 ))
+  (( until = start + 1 ))
   REPLY=
   { print -rn -- $'\e]11;?\a\e[c' >$TTY } 2>/dev/null || return 1
   while (( (left = until - EPOCHREALTIME) > 0 )) && read -t $left -k c; do
@@ -198,7 +203,7 @@ _zhist_askbg() {
       (']')
         # An answer has begun: its end, and the answer to DA1, are sure to
         # come, and none of it may be left to be read as keys
-        (( until = start + 0.5 ))
+        (( until = until > EPOCHREALTIME + 0.5 ? until : EPOCHREALTIME + 0.5 ))
         while (( (left = until - EPOCHREALTIME) > 0 )) && read -t $left -k c; do
           s+=$c
           [[ $s == *($'\a'|$'\e\\') ]] && break
@@ -283,7 +288,12 @@ _zhist_search() {
   # The first frame asks the terminal's background, for the theme: it is
   # not drawn, and the one for the answer is
   if (( rc == 0 && askbg )); then
-    _zhist_askbg || (( askwait++ ))
+    if (( _zhist_bgsilent )); then
+      REPLY=
+    elif ! _zhist_askbg; then
+      (( askwait++ ))
+      [[ -z $REPLY ]] && _zhist_bgsilent=1
+    fi
     _zhist_hex $REPLY
     if print -r -u $in -- "$(( ++n )) bg $REPLY" 2>/dev/null; then
       _zhist_apply $n $out
@@ -352,7 +362,10 @@ _zhist_search() {
       # Answers to the question about the background that came late are
       # dropped
       if [[ $key == $'\e]'* || $key == $'\e[?'*c ]]; then
-        [[ $key == *c ]] && (( askwait > 0 && askwait-- ))
+        if [[ $key == *c ]]; then
+          (( askwait > 0 && askwait-- ))
+          _zhist_bgsilent=0
+        fi
         continue
       fi
       # A bracketed paste goes in messages of what has come, up to 1024
@@ -424,6 +437,7 @@ _zhist_search() {
         fi
       done
     fi
+    [[ $c == $'\e[?'*c ]] && _zhist_bgsilent=0
     if [[ $c == $'\e['<->';'<->R || $c == $'\e[?'*c ]]; then
       # Once all are in, nothing more is waited for
       (( askwait > 0 && askwait-- ))
