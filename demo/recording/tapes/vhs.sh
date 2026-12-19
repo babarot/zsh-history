@@ -71,11 +71,12 @@ if [[ $failures -gt 0 ]]; then
   exit 1
 fi
 
-# The VHS image has ffmpeg, so no other image is pulled
+# The VHS image has ffmpeg, so no other image is pulled. The GIF keeps the
+# tape's width: scaling it to another blurs the text
 echo "Converting MP4 to GIF ..."
 for name in "${names[@]}"; do
   docker run --rm -v "$dir":/data -w /data --entrypoint ffmpeg "$image" -y -loglevel error -i "$name.mp4" \
-    -vf "fps=12,scale=1200:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=256[p];[s1][p]paletteuse=dither=sierra2_4a" \
+    -vf "fps=12,split[s0][s1];[s0]palettegen=max_colors=256[p];[s1][p]paletteuse=dither=sierra2_4a" \
     "$name.gif"
   echo "  ok $name.gif"
 done
