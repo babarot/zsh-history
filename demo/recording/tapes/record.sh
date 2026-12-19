@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build zhist and the recording's home for Linux, record the tapes with
-# vhs.sh beside them, and copy the GIFs next to the README's images in docs.
+# vhs.sh beside them, and copy the GIFs, NAME.gif and NAME-light.gif, next
+# to the README's images in docs.
 #
 # Usage: record.sh [NAME ...]
 set -euo pipefail
@@ -29,6 +30,8 @@ if [[ ${#names[@]} -eq 0 ]]; then
 fi
 mkdir -p "$root/docs"
 for name in "${names[@]}"; do
-  cp "$dir/$name.gif" "$root/docs/$name.gif"
-  echo "docs/$name.gif"
+  for gif in "$name.gif" "$name-light.gif"; do
+    cp "$dir/$gif" "$root/docs/$gif"
+    echo "docs/$gif"
+  done
 done
