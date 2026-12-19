@@ -9,7 +9,7 @@ Press `^R`, and `zhist` opens your history under the prompt, newest first:
 - `^R` again shows the scopes, `global`, `dir` and `repo`, and pressed once more goes to the next: the commands run in this directory, or anywhere in this repository, its worktrees included
 - `Enter` puts the command on the line, without running it; `^X` hides it from the search for good
 - an optional vim mode, with motions, operators and text objects on the query, and the mouse
-- five themes, and keys you can change
+- nine themes, dark and light, and keys you can change
 
 ![zhist over a made-up history: narrowing it by words, going to the repository's scope, and putting a command on the line](docs/demo.gif)
 
@@ -122,7 +122,8 @@ A click selects a command, and a click on the selected one puts it on the line. 
 
 ```yaml
 ui:
-  theme: tokyonight      # tokyonight, catppuccin, dracula, nord or gruvbox
+  theme: tokyonight      # dark: tokyonight, catppuccin, dracula, nord, gruvbox
+                         # light: tokyonight-day, catppuccin-latte, alucard, gruvbox-light
   syntax: ""             # whose syntax colors: "" for the theme's, another theme, or none
   match: background      # how matches show: background, color or underline
   columns: [place, time] # what the right column shows, in order; [] for nothing

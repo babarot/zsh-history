@@ -38,7 +38,7 @@ func TestLookFromErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("no error")
 	}
-	for _, want := range []string{`ui.theme: unknown value "solarized" (catppuccin, dracula, gruvbox, nord, tokyonight)`, `ui.match: unknown value "backdrop"`, `ui.columns: unknown value "count"`, `ui.columns: "place" twice`, `ui.scopes`, `ui.unrecorded: unknown value "show" (dim, hide)`} {
+	for _, want := range []string{`ui.theme: unknown value "solarized" (alucard, catppuccin, catppuccin-latte, dracula, gruvbox, gruvbox-light, nord, tokyonight, tokyonight-day)`, `ui.match: unknown value "backdrop"`, `ui.columns: unknown value "count"`, `ui.columns: "place" twice`, `ui.scopes`, `ui.unrecorded: unknown value "show" (dim, hide)`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%v: no %q", err, want)
 		}

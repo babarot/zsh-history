@@ -67,8 +67,7 @@ type Look struct {
 	// of: dim, after the others and dimmed, or hide, left out while any
 	// command run there matches the query
 	Unrecorded string
-	// Theme names the palette: tokyonight, catppuccin, dracula, nord or
-	// gruvbox
+	// Theme names the palette: one of themes, dark or light
 	Theme string
 }
 
@@ -117,7 +116,8 @@ type Theme struct {
 	// The characters a query matches, by Look.Match
 	MatchColor, MatchBg style
 	// Visual is what vim's visual selects in the query: the theme's accent
-	// behind dark text, so that it is not taken for a match or the row
+	// behind text in the background's color, so that it is not taken for a
+	// match or the row
 	Visual style
 	// ModeInsert, ModeNormal and ModeVisual are vim mode's mode with
 	// indicator.color per_mode: green for typing, the title's color for
@@ -179,6 +179,52 @@ var themes = map[string]Theme{
 		Visual:     style{fg: "#282828", bg: "#83A598"},
 		ModeInsert: "#B8BB26", ModeNormal: "#FE8019", ModeVisual: "#83A598",
 		Syntax: Syntax{kCommand: "#8EC07C", kArg: "#EBDBB2", kFlag: "#FE8019", kString: "#B8BB26", kVar: "#83A598", kOp: "#FB4934", kPath: "#D5C4A1", kNumber: "#D3869B", kPlain: "#EBDBB2"},
+	},
+
+	// The light themes take the same roles from the light palettes. A match
+	// shows as a marker would: the text in the theme's dark text color on a
+	// pale yellow, since the palettes' yellows are dark enough to read on
+	// white and too dark to put text on.
+
+	// https://github.com/folke/tokyonight.nvim, day
+	"tokyonight-day": {
+		Title: "#2E7DE9", Bar: "#2E7DE9", CursorRow: "#C4C8DA",
+		Desc: "#68709A", Dim: "#A1A6C5", Scope: "#9854F1", Rule: "#A1A6C5", Arrow: "#007197",
+		HelpKey: "#68709A", HelpDesc: "#8990B3", Sep: "#A1A6C5", Name: "#3760BF", Failure: "#F52A65",
+		MatchColor: style{fg: "#B15C00", bold: true}, MatchBg: style{fg: "#3760BF", bg: "#E1D0BB", bold: true},
+		Visual:     style{fg: "#E1E2E7", bg: "#2E7DE9"},
+		ModeInsert: "#587539", ModeNormal: "#2E7DE9", ModeVisual: "#9854F1",
+		Syntax: Syntax{kCommand: "#007197", kArg: "#3760BF", kFlag: "#8C6C3E", kString: "#587539", kVar: "#9854F1", kOp: "#006A83", kPath: "#3760BF", kNumber: "#B15C00", kPlain: "#6172B0"},
+	},
+	// https://catppuccin.com/palette, latte
+	"catppuccin-latte": {
+		Title: "#8839EF", Bar: "#8839EF", CursorRow: "#CCD0DA",
+		Desc: "#8C8FA1", Dim: "#ACB0BE", Scope: "#1E66F5", Rule: "#ACB0BE", Arrow: "#EA76CB",
+		HelpKey: "#8C8FA1", HelpDesc: "#9CA0B0", Sep: "#ACB0BE", Name: "#4C4F69", Failure: "#D20F39",
+		MatchColor: style{fg: "#FE640B", bold: true}, MatchBg: style{fg: "#4C4F69", bg: "#EBD8BF", bold: true},
+		Visual:     style{fg: "#EFF1F5", bg: "#8839EF"},
+		ModeInsert: "#40A02B", ModeNormal: "#8839EF", ModeVisual: "#1E66F5",
+		Syntax: Syntax{kCommand: "#1E66F5", kArg: "#4C4F69", kFlag: "#DF8E1D", kString: "#40A02B", kVar: "#E64553", kOp: "#179299", kPath: "#7287FD", kNumber: "#FE640B", kPlain: "#5C5F77"},
+	},
+	// https://github.com/dracula/dracula-theme, Alucard
+	"alucard": {
+		Title: "#644AC9", Bar: "#A3144D", CursorRow: "#CFCFDE",
+		Desc: "#6C664B", Dim: "#BDB8A3", Scope: "#036A96", Rule: "#BDB8A3", Arrow: "#A3144D",
+		HelpKey: "#6C664B", HelpDesc: "#AEA993", Sep: "#BDB8A3", Name: "#1F1F1F", Failure: "#CB3A2A",
+		MatchColor: style{fg: "#A34D14", bold: true}, MatchBg: style{fg: "#1F1F1F", bg: "#E0D8B6", bold: true},
+		Visual:     style{fg: "#FFFBEB", bg: "#644AC9"},
+		ModeInsert: "#14710A", ModeNormal: "#644AC9", ModeVisual: "#036A96",
+		Syntax: Syntax{kCommand: "#14710A", kArg: "#1F1F1F", kFlag: "#036A96", kString: "#846E15", kVar: "#644AC9", kOp: "#A3144D", kPath: "#1F1F1F", kNumber: "#A34D14", kPlain: "#1F1F1F"},
+	},
+	// https://github.com/morhetz/gruvbox, light
+	"gruvbox-light": {
+		Title: "#AF3A03", Bar: "#B57614", CursorRow: "#EBDBB2",
+		Desc: "#928374", Dim: "#BDAE93", Scope: "#076678", Rule: "#BDAE93", Arrow: "#427B58",
+		HelpKey: "#928374", HelpDesc: "#A89984", Sep: "#BDAE93", Name: "#3C3836", Failure: "#9D0006",
+		MatchColor: style{fg: "#AF3A03", bold: true}, MatchBg: style{fg: "#3C3836", bg: "#EAD29A", bold: true},
+		Visual:     style{fg: "#FBF1C7", bg: "#076678"},
+		ModeInsert: "#79740E", ModeNormal: "#AF3A03", ModeVisual: "#076678",
+		Syntax: Syntax{kCommand: "#427B58", kArg: "#3C3836", kFlag: "#AF3A03", kString: "#79740E", kVar: "#076678", kOp: "#9D0006", kPath: "#504945", kNumber: "#8F3F71", kPlain: "#3C3836"},
 	},
 }
 
