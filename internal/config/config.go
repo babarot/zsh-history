@@ -27,7 +27,7 @@ type Config struct {
 
 // UI is how the search looks.
 type UI struct {
-	Theme       string    `yaml:"theme"`
+	Theme       Theme     `yaml:"theme"`
 	Syntax      string    `yaml:"syntax"`
 	Match       string    `yaml:"match"`
 	Columns     *[]string `yaml:"columns"`
@@ -36,6 +36,48 @@ type UI struct {
 	Failed      *bool     `yaml:"failed"`
 	Scopes      string    `yaml:"scopes"`
 	Unrecorded  string    `yaml:"unrecorded"`
+}
+
+// Theme is ui.theme: the name of a theme, used whatever the background, or
+// a pair of them by the background, written as a map of light and dark,
+// both of them.
+type Theme struct {
+	Name        string
+	Light, Dark string
+}
+
+// UnmarshalYAML reads a name, or a map with light and dark.
+func (t *Theme) UnmarshalYAML(unmarshal func(any) error) error {
+	var raw any
+	if err := unmarshal(&raw); err != nil {
+		return err
+	}
+	*t = Theme{}
+	switch v := raw.(type) {
+	case nil:
+	case string:
+		t.Name = v
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			name, ok := v[key].(string)
+			switch {
+			case key != "light" && key != "dark":
+				return fmt.Errorf("ui.theme: unknown key %q (light, dark)", key)
+			case !ok || name == "":
+				return fmt.Errorf("ui.theme.%s: the name of a theme", key)
+			case key == "light":
+				t.Light = name
+			default:
+				t.Dark = name
+			}
+		}
+		if t.Light == "" || t.Dark == "" {
+			return errors.New("ui.theme: both light and dark")
+		}
+	default:
+		return errors.New("ui.theme: the name of a theme, or a map of light and dark")
+	}
+	return nil
 }
 
 // Controls is how the search is driven: the scope it opens in, the mouse,

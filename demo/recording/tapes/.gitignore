@@ -1,3 +1,4 @@
 .bin/
 *.mp4
 *.gif
+.light/

@@ -54,11 +54,15 @@ PS1='<A $_prompts> '
 print $$ >$EXP/pid
 unset zle_bracketed_paste
 source $EXP/init.zsh
+# The pty answers no question: unless a test is about the background, the
+# shell takes it for a terminal that does not say, as after its first
+# search, so that each search does not wait out the deadline
+[[ -n $ZHIST_TEST_ASKBG ]] || _zhist_bgsilent=1
 `
 
 // The driver types each step and waits for what it says to appear, escape
-// sequences aside, or for "sleep <seconds>", or for "ended", the end of a
-// search, or kills the shell for "kill".
+// sequences aside, or with them for "raw <text>", or for "sleep <seconds>",
+// or for "ended", the end of a search, or kills the shell for "kill".
 const widgetDrive = `zmodload zsh/zpty zsh/datetime
 setopt extended_glob
 E=$1; BIN=$2; shift 2
@@ -92,6 +96,8 @@ while (( $# )); do
     while (( EPOCHREALTIME < until )); do
       zpty -r -t A chunk || sleep 0.02
     done
+  elif [[ $2 == "raw "* ]]; then
+    waitfor "${2#raw }" raw || exit 1
   elif [[ $2 == "ended" ]]; then
     # The widget turns the mouse off once the terminal's settings are back,
     # as the search ends
@@ -124,6 +130,12 @@ func typeKeys(t *testing.T, bin string, history []string, steps []keys) string {
 // not empty.
 func typeKeysWith(t *testing.T, bin, config string, history []string, steps []keys) string {
 	t.Helper()
+	return typeKeysEnv(t, bin, config, nil, history, steps)
+}
+
+// typeKeysEnv is typeKeysWith with env added to the shell's environment.
+func typeKeysEnv(t *testing.T, bin, config string, env []string, history []string, steps []keys) string {
+	t.Helper()
 	zsh := zshPath(t)
 	home := tempHome(t)
 	if config != "" {
@@ -147,6 +159,9 @@ func typeKeysWith(t *testing.T, bin, config string, history []string, steps []ke
 	defer cancel()
 	cmd := exec.CommandContext(ctx, zsh, args...)
 	cmd.Dir = home
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("zsh: %v: %s", err, out)
 	}
@@ -502,6 +517,58 @@ func TestWidgetTick(t *testing.T) {
 		{"print ticked >>$EXP/ran\r", "<A 2> "},
 	})
 	if ran != "ticked\n" {
+		t.Errorf("ran %q", ran)
+	}
+}
+
+// TestWidgetBackground checks that with a pair of themes, the default, the
+// search takes the theme from the terminal's answer about its background,
+// the light one here, whose title is #2E7DE9; and that neither the answers
+// nor the keys typed while they are awaited go astray. The pty answers
+// nothing: the answers are typed, as a terminal would send them.
+func TestWidgetBackground(t *testing.T) {
+	bin := zhistBinary(t)
+	const light = "\x1b]11;rgb:ffff/ffff/ffff\x1b\\\x1b[?62;22c"
+	for _, tt := range []struct {
+		name  string
+		steps []keys
+		want  string
+	}{
+		{"light", []keys{{"\x12" + light, "raw 38;2;46;125;233"}, {"oth\r\r", "<A 2> "}}, "other-42\n"},
+		// No answer by the deadline: what was typed meanwhile is kept
+		{"no answer, typed at once", []keys{{"\x12got 41\r\r", "<A 2> "}}, "got-41\n"},
+		{"no answer, typed after accept", []keys{{"\x12\r; print tail >>$EXP/ran\r", "<A 2> "}}, "日本語-2\ntail\n"},
+		// Answers after the deadline are dropped, never typed
+		{"late answer", []keys{{"\x12", "scope: global"}, {light + "oth\r\r", "<A 2> "}}, "other-42\n"},
+		// Split by a slow link: its rest is waited for, not typed
+		{"late answer, split", []keys{{"\x12", "scope: global"}, {"\x1b]11;rgb:ff", "sleep 0.2"}, {"ff/ffff/ffff\x1b\\\x1b[?62;22c" + "oth\r\r", "<A 2> "}}, "other-42\n"},
+		{"late answer at the end", []keys{{"\x12", "scope: global"}, {"\x1b", "ended"}, {light + "print kept >>$EXP/ran\r", "<A 2> "}}, "kept\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if ran := typeKeysEnv(t, bin, "", []string{"ZHIST_TEST_ASKBG=1"}, widgetHistory, tt.steps); ran != tt.want {
+				t.Errorf("ran %q, want %q", ran, tt.want)
+			}
+		})
+	}
+}
+
+// TestWidgetBackgroundSilent checks that a shell whose terminal answered
+// neither question asks no more, and waits no more, and that an answer to
+// DA1 that comes late has it ask again: the second search opens at once,
+// and the answer typed in the third is taken.
+func TestWidgetBackgroundSilent(t *testing.T) {
+	bin := zhistBinary(t)
+	const light = "\x1b]11;rgb:ffff/ffff/ffff\x1b\\\x1b[?62;22c"
+	ran := typeKeysEnv(t, bin, "", []string{"ZHIST_TEST_ASKBG=1"}, widgetHistory, []keys{
+		{"\x12", "scope: global"},
+		{"\x1b", "ended"},
+		// Not asked: no deadline to wait, and the late DA1 below is dropped
+		{"\x12", "scope: global"},
+		{"\x1b[?62;22c\x1b", "ended"},
+		{"\x12" + light, "raw 38;2;46;125;233"},
+		{"oth\r\r", "<A 2> "},
+	})
+	if ran != "other-42\n" {
 		t.Errorf("ran %q", ran)
 	}
 }

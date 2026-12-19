@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/hex"
+	"image/color"
 	"io"
 	"strconv"
 	"strings"
@@ -28,6 +29,26 @@ type TickMsg struct{}
 // SizeMsg is the size of the terminal, from the widget. Not
 // tea.WindowSizeMsg, which bubbletea sends of its own, without a terminal.
 type SizeMsg struct{ Columns, Lines int }
+
+// BackgroundMsg is the terminal's background, from the widget, which asked
+// it as the first frame asked; Color is nil when the terminal did not say.
+type BackgroundMsg struct{ Color color.Color }
+
+// backgroundMsg reads the widget's bg message: the terminal's answer to
+// OSC 11, hex as keys are, or nothing.
+func backgroundMsg(answer string) BackgroundMsg {
+	b, err := hex.DecodeString(strings.TrimSpace(answer))
+	if err != nil || len(b) == 0 {
+		return BackgroundMsg{}
+	}
+	var dec uv.EventDecoder
+	if _, ev := dec.Decode(b); ev != nil {
+		if bg, ok := ev.(uv.BackgroundColorEvent); ok && bg.Color != nil {
+			return BackgroundMsg{Color: bg.Color}
+		}
+	}
+	return BackgroundMsg{}
+}
 
 // endMsg is the end of the widget's messages.
 type endMsg struct{}
@@ -118,6 +139,11 @@ func readMessages(in io.Reader, send func(tea.Msg)) {
 		}
 		if data == "tick" {
 			send(TickMsg{})
+			send(seqMsg(n))
+			continue
+		}
+		if answer, ok := strings.CutPrefix(data, "bg"); ok {
+			send(backgroundMsg(answer))
 			send(seqMsg(n))
 			continue
 		}

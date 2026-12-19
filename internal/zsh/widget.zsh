@@ -82,18 +82,19 @@ _zhist_readline() {
 _zhist_apply() {
   local want=$1 fd=$2 line kind rest REPLY
   local -a rows hl
-  local q= c=0 seen=0 end= fm=0 fa=0 ft=0 fk=0
+  local q= c=0 seen=0 end= fm=0 fa=0 ft=0 fk=0 fb=0
   local -F deadline=$(( EPOCHREALTIME + 2 ))
   while _zhist_readline $fd $deadline; do
     line=$REPLY
     kind=${line%%$'\t'*}
     rest=${line#*$'\t'}
     case $kind in
-      (s) (( seen = rest == want )); rows=(); hl=(); q= c=0 end= fm=0 fa=0 ft=0 fk=0 ;;
+      (s) (( seen = rest == want )); rows=(); hl=(); q= c=0 end= fm=0 fa=0 ft=0 fk=0 fb=0 ;;
       (m) fm=1 ;;
       (k) fk=$rest ;;
       (t) ft=$rest ;;
       (a) fa=1 ;;
+      (b) fb=1 ;;
       (q) _zhist_unescape $rest; q=$REPLY ;;
       (c) c=$rest ;;
       # What this system's zsh cannot print it would show as <1f979> and
@@ -108,7 +109,7 @@ _zhist_apply() {
         [[ -n $end ]] && return 1
         BUFFER=$q
         CURSOR=$c
-        (( mouse = fm, askpos = askpos || fa, shape = fk ))
+        (( mouse = fm, askpos = askpos || fa, shape = fk, askbg = fb ))
         # What the frame shows changes with time: a tick is sent then,
         # unless a key comes first
         (( tickat = ft ? EPOCHREALTIME + ft / 1000.0 : 0 ))
@@ -159,15 +160,83 @@ _zhist_redraw() {
     (( askpos = 0, askwait++ ))
   fi
 }
+# _zhist_getc sets c to the next character typed, waiting up to $1
+# seconds: first those that came while the terminal was asked its
+# background, kept in _zhist_ahead, then the terminal's. It returns 1 when
+# none came.
+typeset -g _zhist_ahead=
+_zhist_getc() {
+  if [[ -n $_zhist_ahead ]]; then
+    c=${_zhist_ahead[1]}
+    _zhist_ahead=${_zhist_ahead[2,-1]}
+    return 0
+  fi
+  read -t $1 -k c
+}
+
+# _zhist_askbg asks the terminal its background, OSC 11 and then DA1, which
+# every terminal answers, and in order (ADR-005). It sets REPLY to the
+# answer to OSC 11, empty for none. The answers are read apart from the
+# keys, to a deadline from the question: long, for a slow link, since the
+# answer to DA1 ends the wait at once and only a terminal that answers
+# neither waits it out. Once an answer has begun, its rest is waited for a
+# while more. What else comes is typed meanwhile, and kept in _zhist_ahead
+# for the key loop. It returns 1 when the answer to DA1 did not come, and
+# may come later.
+# _zhist_bgsilent is set when a terminal answered neither, so that this
+# shell does not wait for it again, until an answer to DA1 comes late.
+typeset -gi _zhist_bgsilent=0
+_zhist_askbg() {
+  local c s ans=
+  local -F start=$EPOCHREALTIME until left
+  (( until = start + 1 ))
+  REPLY=
+  { print -rn -- $'\e]11;?\a\e[c' >$TTY } 2>/dev/null || return 1
+  while (( (left = until - EPOCHREALTIME) > 0 )) && read -t $left -k c; do
+    if [[ $c != $'\e' ]]; then
+      _zhist_ahead+=$c
+      continue
+    fi
+    s=$c
+    read -t 0.05 -k c && s+=$c
+    case $c in
+      (']')
+        # An answer has begun: its end, and the answer to DA1, are sure to
+        # come, and none of it may be left to be read as keys
+        (( until = until > EPOCHREALTIME + 0.5 ? until : EPOCHREALTIME + 0.5 ))
+        while (( (left = until - EPOCHREALTIME) > 0 )) && read -t $left -k c; do
+          s+=$c
+          [[ $s == *($'\a'|$'\e\\') ]] && break
+        done
+        ans=$s
+        ;;
+      ('[')
+        while read -t 0.05 -k c; do
+          s+=$c
+          [[ $c == [@-~] ]] && break
+        done
+        if [[ $s == $'\e[?'*c ]]; then
+          REPLY=$ans
+          return 0
+        fi
+        _zhist_ahead+=$s
+        ;;
+      (*) _zhist_ahead+=$s ;;
+    esac
+  done
+  REPLY=$ans
+  return 1
+}
+
 _zhist_search() {
   emulate -L zsh
   setopt localtraps no_monitor no_notify
   local orig=$BUFFER dir key c ptail= REPLY
   local -i origcursor=$CURSOR
   local -i in=-1 out=-1 pid=0 n=0 interrupted=0 rc=0 pasting=0 cols=0 lines=0
-  local -i mouse=0 mouseon=0 askpos=0 askwait=0 shape=0 shapeon=0
+  local -i mouse=0 mouseon=0 askpos=0 askwait=0 shape=0 shapeon=0 askbg=0
   local -F tickat=0
-  typeset -g _zhist_result= _zhist_rbuf=
+  typeset -g _zhist_result= _zhist_rbuf= _zhist_ahead=
   _zhist_lines=() _zhist_li=1
   if (( ! $+commands[zhist] )); then
     zle -M "zhist: not found in PATH"
@@ -209,12 +278,30 @@ _zhist_search() {
   (( $+functions[_zhist_pending] )) && _zhist_pending
   # The pipes' fds are closed for zhist, which would otherwise be a writer
   # of its own input and never see it end
-  ZHIST_HISTFILE=$HISTFILE ZHIST_REPO=$_zhist_repo ZHIST_PENDING=$REPLY \
+  # ZHIST_ASKS says what this widget can ask the terminal for zhist
+  ZHIST_HISTFILE=$HISTFILE ZHIST_REPO=$_zhist_repo ZHIST_PENDING=$REPLY ZHIST_ASKS=background \
     command zhist search --zle --query "$BUFFER" --columns "$COLUMNS" --lines "$LINES" --until "$_zhist_until" \
     <$dir/in >$dir/out 2>$dir/err {in}>&- {out}>&- &!
   pid=$!
   _zhist_apply 0 $out
   rc=$?
+  # The first frame asks the terminal's background, for the theme: it is
+  # not drawn, and the one for the answer is
+  if (( rc == 0 && askbg )); then
+    if (( _zhist_bgsilent )); then
+      REPLY=
+    elif ! _zhist_askbg; then
+      (( askwait++ ))
+      [[ -z $REPLY ]] && _zhist_bgsilent=1
+    fi
+    _zhist_hex $REPLY
+    if print -r -u $in -- "$(( ++n )) bg $REPLY" 2>/dev/null; then
+      _zhist_apply $n $out
+      rc=$?
+    else
+      rc=2
+    fi
+  fi
   if (( rc == 0 )); then
     _zhist_redraw
     cols=$COLUMNS lines=$LINES
@@ -234,7 +321,7 @@ _zhist_search() {
       fi
       # read waits through a trapped SIGINT, so wait in short slices and
       # look at the flag between them
-      if ! read -t 0.1 -k key; then
+      if ! _zhist_getc 0.1; then
         (( interrupted )) && break
         if (( tickat && EPOCHREALTIME >= tickat )); then
           (( tickat = 0 ))
@@ -246,20 +333,40 @@ _zhist_search() {
         fi
         continue
       fi
+      key=$c
       # The rest of an escape sequence, which may come a moment later. Only
       # that: a key typed after Enter belongs to ZLE, not to the search
-      if [[ $key == $'\e' ]] && read -t 0.01 -k c; then
+      if [[ $key == $'\e' ]] && _zhist_getc 0.01; then
         key+=$c
         case $c in
           ('[')
             # CSI: parameters up to a final byte, 0x40 to 0x7e
-            while read -t 0.05 -k c; do
+            while _zhist_getc 0.05; do
               key+=$c
               [[ $c == [@-~] ]] && break
             done
             ;;
-          (O) read -t 0.05 -k c && key+=$c ;;
+          (O) _zhist_getc 0.05 && key+=$c ;;
+          (']')
+            # OSC, the terminal's answer about its background that came
+            # after the deadline: up to BEL or ST, waiting for its rest as
+            # long as the first read does
+            local -F oscend=$(( EPOCHREALTIME + 0.5 ))
+            while (( EPOCHREALTIME < oscend )) && _zhist_getc $(( oscend - EPOCHREALTIME )); do
+              key+=$c
+              [[ $key == *($'\a'|$'\e\\') ]] && break
+            done
+            ;;
         esac
+      fi
+      # Answers to the question about the background that came late are
+      # dropped
+      if [[ $key == $'\e]'* || $key == $'\e[?'*c ]]; then
+        if [[ $key == *c ]]; then
+          (( askwait > 0 && askwait-- ))
+          _zhist_bgsilent=0
+        fi
+        continue
       fi
       # A bracketed paste goes in messages of what has come, up to 1024
       # characters each; the query is one line, so more is read and
@@ -270,7 +377,7 @@ _zhist_search() {
       # of the one before count too
       [[ $key == $'\e[200~' ]] && pasting=1 ptail=
       if (( pasting )); then
-        while [[ $ptail$key != *$'\e[201~' ]] && read -t 0.05 -k c; do
+        while [[ $ptail$key != *$'\e[201~' ]] && _zhist_getc 0.05; do
           key+=$c
           (( $#key > 1024 + 12 )) && key=${key[1,1024]}${key[-6,-1]}
         done
@@ -313,24 +420,31 @@ _zhist_search() {
   # before the mouse went off, would reach ZLE as keys: what comes for a
   # moment is read, those are dropped, and the rest is given back to ZLE as
   # it came. Without an answer due, only what is there already is read
-  local back=
+  local back=$_zhist_ahead
+  _zhist_ahead=
   local -F wait=0 until
   (( askwait )) && wait=0.1
   (( until = EPOCHREALTIME + wait ))
   while read -t $(( until > EPOCHREALTIME ? until - EPOCHREALTIME : 0 )) -k c; do
     if [[ $c == $'\e' ]]; then
-      while read -t 0.05 -k key; do
+      # An OSC's rest is waited for as long as the first read does
+      while read -t $([[ $c == $'\e]'* ]] && print 0.5 || print 0.05) -k key; do
         c+=$key
-        [[ $key == [@-~] && $c != $'\e[' ]] && break
+        if [[ $c == $'\e]'* ]]; then
+          [[ $c == *($'\a'|$'\e\\') ]] && break
+        elif [[ $key == [@-~] && $c != $'\e[' && $c != $'\e]' ]]; then
+          break
+        fi
       done
     fi
-    if [[ $c == $'\e['<->';'<->R ]]; then
+    [[ $c == $'\e[?'*c ]] && _zhist_bgsilent=0
+    if [[ $c == $'\e['<->';'<->R || $c == $'\e[?'*c ]]; then
       # Once all are in, nothing more is waited for
       (( askwait > 0 && askwait-- ))
       (( askwait == 0 && (until = 0) ))
       continue
     fi
-    [[ $c == $'\e[<'*[Mm] ]] && continue
+    [[ $c == $'\e[<'*[Mm] || $c == $'\e]'* ]] && continue
     back+=$c
   done
   [[ -n $back ]] && zle -U -- "$back"

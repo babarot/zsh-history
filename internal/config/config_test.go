@@ -22,7 +22,7 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.UI.Theme != "nord" || c.UI.Columns == nil || len(*c.UI.Columns) != 0 || c.UI.DayHeadings == nil || *c.UI.DayHeadings || c.UI.CursorRow != nil || c.UI.Failed == nil || *c.UI.Failed || c.Controls.Mouse == nil || *c.Controls.Mouse || c.Controls.Vim.Enabled == nil || !*c.Controls.Vim.Enabled || c.Controls.Vim.Start != "normal" || c.Controls.Keys["hide"][0] != "ctrl+d" {
+	if c.UI.Theme.Name != "nord" || c.UI.Columns == nil || len(*c.UI.Columns) != 0 || c.UI.DayHeadings == nil || *c.UI.DayHeadings || c.UI.CursorRow != nil || c.UI.Failed == nil || *c.UI.Failed || c.Controls.Mouse == nil || *c.Controls.Mouse || c.Controls.Vim.Enabled == nil || !*c.Controls.Vim.Enabled || c.Controls.Vim.Start != "normal" || c.Controls.Keys["hide"][0] != "ctrl+d" {
 		t.Errorf("%+v", c.UI)
 	}
 	// How vim mode's mode shows, and the cursor
@@ -46,8 +46,13 @@ func TestLoad(t *testing.T) {
 	if err != nil || !slices.Equal(c.Controls.Vim.Keys.Stray, []string{"down", "normal", "visual"}) {
 		t.Errorf("%+v %v", c.Controls.Vim.Keys, err)
 	}
+	// A pair of themes by the background
+	c, err = Load(write(t, "ui:\n  theme:\n    light: tokyonight-day\n    dark: nord\n"))
+	if err != nil || c.UI.Theme != (Theme{Light: "tokyonight-day", Dark: "nord"}) {
+		t.Errorf("pair: %+v %v", c.UI.Theme, err)
+	}
 	// Not there: the defaults
-	if c, err := Load(filepath.Join(t.TempDir(), "none.yaml")); err != nil || c.UI.Theme != "" {
+	if c, err := Load(filepath.Join(t.TempDir(), "none.yaml")); err != nil || c.UI.Theme != (Theme{}) {
 		t.Errorf("missing file: %+v %v", c, err)
 	}
 	// Empty
@@ -70,6 +75,11 @@ func TestLoadErrors(t *testing.T) {
 		{"controls:\n  vim:\n    keys:\n      insert:\n        down: ctrl+j\n", "controls.vim.keys.insert.down: a list of keys"},
 		{"controls:\n  vim:\n    keys:\n      insert: [ctrl+j]\n", "controls.vim.keys.insert: a map of actions"},
 		{"controls:\n  vim:\n    keys:\n      to_normal: esc\n", "controls.vim.keys.to_normal: a list of keys"},
+		// ui.theme, as a pair
+		{"ui:\n  theme:\n    light: tokyonight-day\n", "ui.theme: both light and dark"},
+		{"ui:\n  theme:\n    light: a\n    dark: b\n    dim: c\n", `ui.theme: unknown key "dim"`},
+		{"ui:\n  theme:\n    light: [a]\n    dark: b\n", "ui.theme.light: the name of a theme"},
+		{"ui:\n  theme: [nord]\n", "ui.theme: the name of a theme, or a map"},
 	} {
 		p := write(t, tt.text)
 		_, err := Load(p)

@@ -9,9 +9,12 @@ Press `^R`, and `zhist` opens your history under the prompt, newest first:
 - `^R` again shows the scopes, `global`, `dir` and `repo`, and pressed once more goes to the next: the commands run in this directory, or anywhere in this repository, its worktrees included
 - `Enter` puts the command on the line, without running it; `^X` hides it from the search for good
 - an optional vim mode, with motions, operators and text objects on the query, and the mouse
-- five themes, and keys you can change
+- nine themes, dark and light, and keys you can change
 
-![zhist over a made-up history: narrowing it by words, going to the repository's scope, and putting a command on the line](docs/demo.gif)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/demo-light.gif" />
+  <img src="docs/demo.gif" alt="zhist over a made-up history: narrowing it by words, going to the repository's scope, and putting a command on the line" />
+</picture>
 
 zhist reads `$HISTFILE` as zsh writes it, and never writes it. Where each command ran is kept beside it, in a file of its own, by a hook in your shell.
 
@@ -74,7 +77,10 @@ In `dir` and `repo`, the commands zhist has no record of, such as those from bef
 
 A command whose last run in the scope failed shows its exit status after it, as `make test  exit 2`, so the same command can show it in one scope and not in another. A command stopped with `^C` or `^Z` does not count as failed, nor does one run before zhist recorded exit statuses. `ui.failed: false` in the [config](#config) leaves it out.
 
-![In a worktree: ^R shows the scopes and goes from global to dir, this worktree, and to repo, the whole repository](docs/scopes.gif)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/scopes-light.gif" />
+  <img src="docs/scopes.gif" alt="In a worktree: ^R shows the scopes and goes from global to dir, this worktree, and to repo, the whole repository" />
+</picture>
 
 ## Keys
 
@@ -110,7 +116,10 @@ With `controls.vim.enabled: true` in the config, the search opens in insert, whe
 
 There is no redo, since `^R` is the scope. The help row starts with the mode, `vim: insert`, `vim: normal` or `vim: visual`, and the cursor is a bar in insert and a block in normal and visual; `controls.vim.indicator` and `controls.vim.cursor_style` in the [config](#config) change both.
 
-![Vim mode: j and k on the list, then daW, cw, u and a visual selection on the query](docs/vim.gif)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/vim-light.gif" />
+  <img src="docs/vim.gif" alt="Vim mode: j and k on the list, then daW, cw, u and a visual selection on the query" />
+</picture>
 
 ### Mouse
 
@@ -122,7 +131,10 @@ A click selects a command, and a click on the selected one puts it on the line. 
 
 ```yaml
 ui:
-  theme: tokyonight      # tokyonight, catppuccin, dracula, nord or gruvbox
+  theme:                 # one for each background, both written; the terminal says which
+    light: tokyonight-day # tokyonight-day, catppuccin-latte, alucard or gruvbox-light
+    dark: tokyonight      # tokyonight, catppuccin, dracula, nord or gruvbox
+                         # or one theme for any background, as theme: nord
   syntax: ""             # whose syntax colors: "" for the theme's, another theme, or none
   match: background      # how matches show: background, color or underline
   columns: [place, time] # what the right column shows, in order; [] for nothing
@@ -151,6 +163,8 @@ controls:
       insert: bar
       normal: block      # in normal and visual
 ```
+
+With a pair, each `^R` asks the terminal its background color (OSC 11). When the terminal does not say, as Herdr does not, nor tmux unless the terminal outside it told it, the dark theme of the pair is used. One theme is used as it is, and nothing is asked.
 
 `controls.keys` changes the keys of actions in the default mode, and in vim's insert too. `controls.vim.keys` changes those of vim: `insert` writes over `controls.keys` in insert only, `normal` gives the keys of normal and visual, and `to_normal` the keys that leave insert and visual for normal. A list replaces the keys of its action, `[]` leaves it on no key, and a key you write is taken from any action you did not write that had it by default:
 
@@ -253,7 +267,7 @@ The version before this rewrite kept the history in SQLite; it is at the tag [`l
 
 ## Development
 
-The tasks are in `mise.toml`: `mise tasks` lists them, and `mise run test`, `mise run lint` and `mise run vuln` are what CI runs. The tests that run zsh are skipped without it, unless `ZHIST_TEST_ZSH` is set, as CI does. `mise run demo` records the GIFs in `docs` with [VHS](https://github.com/charmbracelet/vhs) in Docker, in a made-up home (`demo/recording`). How the packages depend on each other is in [docs/architecture.md](docs/architecture.md).
+The tasks are in `mise.toml`: `mise tasks` lists them, and `mise run test`, `mise run lint` and `mise run vuln` are what CI runs. The tests that run zsh are skipped without it, unless `ZHIST_TEST_ZSH` is set, as CI does. `mise run demo` records the GIFs in `docs` with [VHS](https://github.com/charmbracelet/vhs) in Docker, in a made-up home (`demo/recording`), each on a dark terminal and on a light one. How the packages depend on each other is in [docs/architecture.md](docs/architecture.md).
 
 ## License
 
