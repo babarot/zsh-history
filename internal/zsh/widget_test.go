@@ -565,7 +565,12 @@ func TestWidgetBackgroundSilent(t *testing.T) {
 		// Not asked: no deadline to wait, and the late DA1 below is dropped
 		{"\x12", "scope: global"},
 		{"\x1b[?62;22c\x1b", "ended"},
-		{"\x12" + light, "raw 38;2;46;125;233"},
+		// The answer is typed once the question is out. "ended" shows
+		// before the search has read what is left: an answer typed with
+		// ^R would be read there and dropped as a late one, and the search
+		// that ^R starts would go unanswered
+		{"\x12", "raw \x1b]11;?\a"},
+		{light, "raw 38;2;46;125;233"},
 		{"oth\r\r", "<A 2> "},
 	})
 	if ran != "other-42\n" {
