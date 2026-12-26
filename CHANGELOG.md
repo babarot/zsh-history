@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.6.1](https://github.com/babarot/zsh-history/compare/v0.6.0...v0.6.1) - 2026-12-26
+
+### Bug fixes
+- Fix the flaky background test on macOS by @babarot in https://github.com/babarot/zsh-history/pull/70
+
 ## [v0.6.0](https://github.com/babarot/zsh-history/compare/v0.5.1...v0.6.0) - 2026-12-19
 ### New Features
 - Follow the terminal's light or dark background by default by @babarot in https://github.com/babarot/zsh-history/pull/61
