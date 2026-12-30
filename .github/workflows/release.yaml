@@ -55,22 +55,20 @@ jobs:
           else
             echo "::notice::main is at $main, not $GITHUB_SHA; leaving tagpr to the newer run"
           fi
-      # tagpr tags and releases once its pull request is merged, and
-      # GoReleaser then publishes with these; without them the release would
-      # be made and left half published
-      - name: Check the publishing secrets
+      # Before anything is tagged: a release cannot be finished with a token
+      # that no longer works
+      - name: Check that TAP_GITHUB_TOKEN can push
         if: steps.head.outputs.latest == 'true'
-        env:
-          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
-          NUR_GITHUB_TOKEN: ${{ secrets.NUR_GITHUB_TOKEN }}
-        run: |
-          missing=
-          [ -n "$TAP_GITHUB_TOKEN" ] || missing="$missing TAP_GITHUB_TOKEN"
-          [ -n "$NUR_GITHUB_TOKEN" ] || missing="$missing NUR_GITHUB_TOKEN"
-          if [ -n "$missing" ]; then
-            echo "::error::set these repository secrets before releasing:$missing"
-            exit 1
-          fi
+        uses: ./.github/actions/check-publishing-token
+        with:
+          token: ${{ secrets.TAP_GITHUB_TOKEN }}
+          repository: babarot/homebrew-tap
+      - name: Check that NUR_GITHUB_TOKEN can push
+        if: steps.head.outputs.latest == 'true'
+        uses: ./.github/actions/check-publishing-token
+        with:
+          token: ${{ secrets.NUR_GITHUB_TOKEN }}
+          repository: babarot/nur-packages
       - name: Run tagpr
         if: steps.head.outputs.latest == 'true'
         uses: Songmu/tagpr@047aec4b6c0ce166f52958b5a97f5a3d927fd65b # v1.22.0
